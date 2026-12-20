@@ -428,7 +428,7 @@
   const Utils = {
     esc(s) {
       if (s === null || s === undefined) return '';
-      return String(s).replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>').replace(/"/g, '"').replace(/'/g, ''');
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     },
     fmtText(s) { return this.esc(s).replace(/\r?\n/g, '<br>'); },
     uid(p = 'id') { return `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`; },
@@ -929,4 +929,1291 @@
       if (existing && !strategy) {
         Modal.open('Banque déjà existante', `
           <p>La banque <strong>${Utils.esc(obj.banque.titre)}</strong> (<code>${Utils.esc(obj.banque.id)}</code>) existe déjà.</p>
-          <div style="display:flex;flex-direction:column;gap:0.55rem;margin-
+          <div style="display:flex;flex-direction:column;gap:0.55rem;margin-top:0.9rem;">
+            <button type="button" class="qcm-btn qcm-btn-primary" id="qcm-imp-merge">1. Fusionner (conserver l'historique)</button>
+            <button type="button" class="qcm-btn qcm-btn-warning" id="qcm-imp-replace">2. Remplacer complètement la banque</button>
+            <button type="button" class="qcm-btn" id="qcm-imp-dup">3. Importer en doublon</button>
+          </div>
+        `, `<button type="button" class="qcm-btn" data-qcm-close>Annuler</button>`);
+        document.getElementById('qcm-imp-merge').onclick = () => { Modal.close(); this.processBank(obj, 'merge'); };
+        document.getElementById('qcm-imp-replace').onclick = () => { Modal.close(); this.processBank(obj, 'replace'); };
+        document.getElementById('qcm-imp-dup').onclick = () => { Modal.close(); this.processBank(obj, 'duplicate'); };
+        return false;
+      }
+      const now = Utils.nowISO();
+      const subj = this.ensureSubject(obj.banque.matiere);
+      const bankId = strategy === 'duplicate' ? `${obj.banque.id}_${Date.now().toString(36)}` : obj.banque.id;
+      const bankTitle = strategy === 'duplicate' ? `${obj.banque.titre} (copie)` : obj.banque.titre;
+      const chaps = new Set(Array.isArray(obj.banque.chapitres) ? obj.banque.chapitres : []);
+      obj.questions.forEach(q => { if (q.chapitre) chaps.add(q.chapitre); });
+      const bankObj = {
+        id: bankId, subject_id: subj.id, matiere: subj.name, titre: bankTitle,
+        description: obj.banque.description || '', langue: obj.banque.langue || 'fr',
+        date_creation: obj.banque.date_creation || now.slice(0, 10), chapitres: Array.from(chaps), updated_at: now
+      };
+      if (strategy === 'replace' && existing) {
+        State.questions.forEach(q => { if (q.bank_id === bankId && !q.deleted_at) { q.deleted_at = now; q.updated_at = now; } });
+      }
+      const bIdx = State.banks.findIndex(b => b.id === bankId);
+      if (bIdx >= 0) State.banks[bIdx] = bankObj; else State.banks.push(bankObj);
+      let added = 0, updated = 0;
+      obj.questions.forEach(q => {
+        const qId = strategy === 'duplicate' ? Utils.uid('q') : q.id;
+        const qObj = {
+          id: qId, bank_id: bankId, chapitre: q.chapitre || 'Général',
+          difficulte: DIFF_MAP[q.difficulte] ? q.difficulte : 'moyen',
+          enonce: q.enonce,
+          propositions: q.propositions.map(p => ({ id: p.id, texte: p.texte, correct: Boolean(p.correct), explication_specifique: p.explication_specifique || '' })),
+          explication: q.explication || '', reference: q.reference || '', tags: Array.isArray(q.tags) ? q.tags : [], updated_at: now
+        };
+        const idx = State.questions.findIndex(x => x.id === qId);
+        if (idx >= 0) { State.questions[idx] = qObj; updated++; } else { State.questions.push(qObj); added++; }
+      });
+      await DB.persistAll();
+      DB.notifyDirty();
+      Utils.toast(`Banque « ${bankTitle} » importée (${added} ajoutée(s), ${updated} maj).`, 'success');
+      UI.render();
+      return true;
+    },
+    async handleFiles(fileList) {
+      for (const f of Array.from(fileList || [])) {
+        try { await this.processBank(JSON.parse(await f.text())); }
+        catch (e) { Utils.toast(`Erreur JSON (${f.name}) : ${e.message}`, 'error'); }
+      }
+    },
+    exportBank(bankId) {
+      const b = State.banks.find(x => x.id === bankId && !x.deleted_at);
+      if (!b) return;
+      const qs = State.questions.filter(q => q.bank_id === bankId && !q.deleted_at).map(q => ({
+        id: q.id, chapitre: q.chapitre, difficulte: q.difficulte, enonce: q.enonce,
+        propositions: q.propositions, explication: q.explication, reference: q.reference, tags: q.tags || []
+      }));
+      Utils.download(`${b.id}.json`, JSON.stringify({
+        schema_version: '1.0',
+        banque: { id: b.id, matiere: b.matiere, titre: b.titre, description: b.description || '', langue: b.langue || 'fr', date_creation: b.date_creation, chapitres: b.chapitres || [] },
+        questions: qs
+      }, null, 2));
+    }
+  };
+
+  const TestRunner = {
+    active: null, timer: null, drawerOpen: false,
+
+    start(questions, config) {
+      const ordered = config.shuffleQuestions ? Utils.shuffle(questions) : questions.slice();
+      const items = ordered.map(q => {
+        const bank = State.banks.find(b => b.id === q.bank_id);
+        return {
+          question_id: q.id, bank_id: q.bank_id, bank_title: bank?.titre || '', matiere: bank?.matiere || '',
+          chapitre: q.chapitre || 'Général', difficulte: q.difficulte || 'moyen', enonce: q.enonce,
+          propositions: config.shuffleProps ? Utils.shuffle(q.propositions) : q.propositions.slice(),
+          explication: q.explication || '', reference: q.reference || '',
+          selected_ids: [], flagged: false, checked: false, locked: false, time_spent_sec: 0
+        };
+      });
+      const secPerQ = config.timeUnit === 'min' ? config.timePerQ * 60 : config.timePerQ;
+      const totalTime = secPerQ * items.length;
+      this.active = {
+        id: Utils.uid('att'), started_at: Utils.nowISO(), subject_name: config.subjectName,
+        bank_ids: Array.from(new Set(items.map(i => i.bank_id))),
+        bank_titles: Array.from(new Set(items.map(i => i.bank_title))),
+        config: { ...config, secPerQ, totalTime }, items, currentIndex: 0,
+        timerHidden: false, elapsed_sec: 0, remaining_global: totalTime, remaining_question: secPerQ
+      };
+      this.drawerOpen = false;
+      this.saveSession();
+      this.startTimer();
+      Host.options.onTestStateChange?.(true);
+      UI.render();
+    },
+
+    resume(saved) {
+      this.active = saved; this.drawerOpen = false;
+      this.startTimer();
+      Host.options.onTestStateChange?.(true);
+      UI.render();
+    },
+
+    async saveSession() {
+      State.local_meta.active_session = this.active;
+      await DB.put('local_meta', State.local_meta);
+    },
+
+    startTimer() {
+      this.stopTimer();
+      this.timer = setInterval(() => {
+        if (!this.active) { this.stopTimer(); return; }
+        const s = this.active, cur = s.items[s.currentIndex];
+        s.elapsed_sec++;
+        if (cur) cur.time_spent_sec++;
+        if (s.config.timerMode === 'global') {
+          s.remaining_global = Math.max(0, s.remaining_global - 1);
+          if (s.remaining_global === 0) { this.finish(true); return; }
+        } else if (s.config.timerMode === 'per_question' && !cur.locked) {
+          s.remaining_question = Math.max(0, s.remaining_question - 1);
+          if (s.remaining_question === 0) {
+            cur.locked = true;
+            if (s.config.responseMode === 'immediate') cur.checked = true;
+            if (s.currentIndex < s.items.length - 1) { s.currentIndex++; s.remaining_question = s.config.secPerQ; }
+            else { this.finish(true); return; }
+            UI.render();
+          }
+        }
+        this.updateTimerDOM();
+        if (s.elapsed_sec % 3 === 0) this.saveSession();
+      }, 1000);
+    },
+
+    stopTimer() { if (this.timer) { clearInterval(this.timer); this.timer = null; } },
+
+    updateTimerDOM() {
+      const box = Host.rootEl?.querySelector('#qcm-timer-box');
+      const val = Host.rootEl?.querySelector('#qcm-timer-val');
+      if (!box || !val || !this.active) return;
+      const s = this.active;
+      let txt = '', low = false;
+      if (s.config.timerMode === 'global') { txt = Utils.clock(s.remaining_global); low = s.remaining_global <= Math.max(60, s.config.totalTime * 0.1); }
+      else if (s.config.timerMode === 'per_question') { txt = Utils.clock(s.remaining_question); low = s.remaining_question <= Math.max(10, s.config.secPerQ * 0.1); }
+      else txt = Utils.clock(s.elapsed_sec);
+      val.textContent = s.timerHidden ? '••:••' : txt;
+      box.classList.toggle('low', low && !s.timerHidden);
+    },
+
+    toggleProp(propId) {
+      const s = this.active, it = s?.items[s.currentIndex];
+      if (!it || it.locked || (s.config.responseMode === 'immediate' && it.checked)) return;
+      const i = it.selected_ids.indexOf(propId);
+      if (i >= 0) it.selected_ids.splice(i, 1); else it.selected_ids.push(propId);
+      this.saveSession(); UI.render();
+    },
+
+    clearSel() {
+      const s = this.active, it = s?.items[s.currentIndex];
+      if (!it || it.locked || (s.config.responseMode === 'immediate' && it.checked)) return;
+      it.selected_ids = []; this.saveSession(); UI.render();
+    },
+
+    toggleFlag() {
+      const it = this.active?.items[this.active.currentIndex];
+      if (!it) return;
+      it.flagged = !it.flagged; this.saveSession(); UI.render();
+    },
+
+    maxReachable() {
+      const s = this.active;
+      if (!s || s.config.responseMode !== 'immediate') return s ? s.items.length - 1 : 0;
+      const idx = s.items.findIndex(x => !x.checked);
+      return idx === -1 ? s.items.length - 1 : idx;
+    },
+
+    goTo(idx) {
+      const s = this.active;
+      if (!s || idx < 0 || idx >= s.items.length) return;
+      if (s.config.responseMode === 'immediate') {
+        if (idx > s.currentIndex && !s.items[s.currentIndex].checked) { Utils.toast('Corrigez d’abord cette question.', 'warning'); return; }
+        if (idx > this.maxReachable()) { Utils.toast('Corrigez les questions dans l’ordre.', 'warning'); return; }
+      }
+      if (s.config.timerMode === 'per_question' && idx !== s.currentIndex) {
+        s.items[s.currentIndex].locked = true;
+        s.remaining_question = s.config.secPerQ;
+      }
+      s.currentIndex = idx; this.drawerOpen = false;
+      this.saveSession(); UI.render();
+    },
+
+    verifyImmediate() {
+      const it = this.active?.items[this.active.currentIndex];
+      if (!it || it.checked) return;
+      it.checked = true; it.locked = true;
+      this.saveSession(); UI.render();
+    },
+
+    promptFinish() {
+      const s = this.active; if (!s) return;
+      const ans = s.items.filter(i => i.selected_ids.length > 0).length;
+      const unans = s.items.length - ans;
+      const flg = s.items.filter(i => i.flagged).length;
+      Modal.open('Terminer la session ?', `
+        <div class="qcm-grid-3" style="margin-bottom:0.9rem;">
+          <div class="qcm-stat"><div class="qcm-stat-val">${ans}</div><div class="qcm-stat-lbl">Répondues</div></div>
+          <div class="qcm-stat"><div class="qcm-stat-val" style="color:var(--qcm-warning-border)">${unans}</div><div class="qcm-stat-lbl">Non répondues</div></div>
+          <div class="qcm-stat"><div class="qcm-stat-val" style="color:var(--qcm-flag)">${flg}</div><div class="qcm-stat-lbl">Marquées</div></div>
+        </div>
+        <p class="qcm-muted">Votre copie sera corrigée et enregistrée dans l'historique.</p>
+      `, `<button type="button" class="qcm-btn" data-qcm-close>Retour</button><button type="button" class="qcm-btn qcm-btn-primary" id="qcm-cf-finish">Valider et voir le corrigé</button>`);
+      document.getElementById('qcm-cf-finish').onclick = () => { Modal.close(); this.finish(false); };
+    },
+
+    async finish(timeout = false) {
+      const s = this.active; if (!s) return;
+      this.stopTimer();
+      const sc = Scoring.scoreAttempt(s.items, s.config.scoring);
+      for (let i = 0; i < s.items.length; i++) await DB.recordStat(s.items[i].question_id, sc.perItem[i].status);
+      const attempt = {
+        id: s.id, date: Utils.nowISO(), subject_name: s.subject_name, bank_ids: s.bank_ids, bank_titles: s.bank_titles,
+        mode: s.config.responseMode, timer_mode: s.config.timerMode, scoring_config: s.config.scoring,
+        duration_sec: s.elapsed_sec, items: s.items, note20: sc.note20, raw_score: sc.raw, max_score: sc.max
+      };
+      State.attempts.unshift(attempt);
+      this.active = null;
+      State.local_meta.active_session = null;
+      await DB.put('attempts', attempt);
+      await DB.put('local_meta', State.local_meta);
+      DB.notifyDirty();
+      Host.options.onTestStateChange?.(false);
+      Host.options.onAttemptComplete?.(attempt);
+      if (timeout) Utils.toast('Temps écoulé ! Session validée automatiquement.', 'warning');
+      UI.openResults(attempt);
+    }
+  };
+
+  const GeminiReport = {
+    generate(att, cfg, onlyErrors = true) {
+      const sc = Scoring.scoreAttempt(att.items, cfg);
+      const L = [
+        `# Analyse pédagogique de session QCM — Demande pour Gemini`, '',
+        `> **Consigne** : Analyse mes réponses ci-dessous, identifie mes confusions et résume les notions prioritaires à revoir.`, '',
+        `- **Matière** : ${att.subject_name}`,
+        `- **Banque(s)** : ${(att.bank_titles || []).join(', ')}`,
+        `- **Date** : ${Utils.fmtDate(att.date)}`,
+        `- **Barème** : ${Scoring.LABELS[cfg.mode] || cfg.mode}`,
+        `- **Note** : **${sc.note20.toFixed(2)} / 20** (${sc.raw}/${sc.max}) — ${sc.perfect} parfaites, ${sc.partial} partielles, ${sc.wrong} fausses, ${sc.unanswered} non répondues`, ''
+      ];
+      let cnt = 0;
+      att.items.forEach((it, idx) => {
+        const r = sc.perItem[idx];
+        if (onlyErrors && r.status === 'perfect') return;
+        cnt++;
+        const sel = new Set(it.selected_ids || []);
+        L.push(`### Q${idx + 1} — ${it.chapitre} (${r.points}/${r.maxPoints} pt)`, `**Énoncé** : ${it.enonce}`, '');
+        it.propositions.forEach((p, i) => {
+          const chk = sel.has(p.id);
+          const tag = p.correct ? (chk ? '✓ Bien cochée' : '! Oubliée') : (chk ? '✗ Erreur cochée' : 'Non cochée');
+          L.push(`- **${Utils.letter(i)})** ${p.texte} — _[${tag}]_`);
+        });
+        if (it.explication) L.push('', `- **Explication** : ${it.explication}`);
+        L.push('');
+      });
+      if (!cnt) L.push('Aucune erreur sur cette session !');
+      return L.join('\n');
+    }
+  };
+
+  const UI = {
+    tab: 'setup',
+    setup: {
+      scopeType: 'ALL', scopeId: 'ALL', treeSearch: '', selectedBankIds: null, selectedChapters: null,
+      count: 20, shuffleQuestions: true, shuffleProps: true, examMode: false,
+      scoring: { ...DEFAULT_PREFS.default_scoring }, timePerQ: 120, timeUnit: 'sec',
+      timerMode: 'global', responseMode: 'deferred',
+      difficulties: DIFFICULTIES.map(d => d.key),
+      weights: { tres_facile: 1, facile: 1, moyen: 1, difficile: 1, tres_difficile: 1 },
+      useWeights: false, focusMode: 'all'
+    },
+    libSel: { type: 'ALL', id: 'ALL' }, libTreeSearch: '', libInspectBankId: null, libSearchQ: '',
+    collapsed: new Set(),
+    currentAttempt: null, resultScoring: null, resultFilter: 'all', geminiOnlyErrors: true,
+    statsSubject: 'ALL', statsBank: 'ALL', statsPeriod: 'all',
+
+    toggleFolder(id) {
+      if (this.collapsed.has(id)) this.collapsed.delete(id); else this.collapsed.add(id);
+      this.render();
+    },
+
+    openResults(att) {
+      this.currentAttempt = att;
+      this.resultScoring = JSON.parse(JSON.stringify(att.scoring_config || DEFAULT_PREFS.default_scoring));
+      this.resultFilter = 'all';
+      this.tab = 'results';
+      this.render();
+    },
+
+    render() {
+      if (!Host.mounted || !Host.rootEl) return;
+      Host.rootEl.setAttribute('data-qcm-theme', Host.options.theme || 'dark');
+
+      if (TestRunner.active) {
+        Host.rootEl.innerHTML = this.renderTest();
+        this.bindTest();
+        TestRunner.updateTimerDOM();
+        return;
+      }
+
+      let html = '';
+      if (!Host.options.hideNav) {
+        html += `
+          <div class="qcm-subnav">
+            <div class="qcm-tabs">
+              <button type="button" class="qcm-tab ${this.tab === 'setup' ? 'active' : ''}" data-qcm-tab="setup">${ICONS.play}<span>Lancer un QCM</span></button>
+              <button type="button" class="qcm-tab ${this.tab === 'library' ? 'active' : ''}" data-qcm-tab="library">${ICONS.book}<span>Bibliothèque</span></button>
+              <button type="button" class="qcm-tab ${this.tab === 'stats' ? 'active' : ''}" data-qcm-tab="stats">${ICONS.chart}<span>Statistiques</span></button>
+              <button type="button" class="qcm-tab ${this.tab === 'backup' ? 'active' : ''}" data-qcm-tab="backup">${ICONS.backup}<span>Import / Export</span></button>
+            </div>
+            <span class="qcm-badge qcm-badge-neutral">${DB.activeBanks().length} banque(s) • ${DB.activeQuestions().length} Q</span>
+          </div>
+        `;
+      }
+
+      if (State.local_meta.active_session) {
+        const as = State.local_meta.active_session;
+        html += `
+          <div class="qcm-alert qcm-alert-warning">
+            <div><strong>Session inachevée :</strong> ${Utils.esc(as.subject_name)} (${as.currentIndex + 1}/${as.items.length})</div>
+            <div class="qcm-row">
+              <button type="button" class="qcm-btn qcm-btn-primary qcm-btn-sm" id="qcm-resume">Reprendre</button>
+              <button type="button" class="qcm-btn qcm-btn-sm" id="qcm-discard">Abandonner</button>
+            </div>
+          </div>
+        `;
+      }
+
+      if (State.banks.some(b => b.id === 'demo_bank_1' && !b.deleted_at) && this.tab === 'setup') {
+        html += `
+          <div class="qcm-alert qcm-alert-info">
+            <div>Une <strong>banque de démonstration</strong> (4 questions) est disponible pour tester le module.</div>
+            <button type="button" class="qcm-btn qcm-btn-sm" id="qcm-del-demo">${ICONS.trash} Supprimer la démo</button>
+          </div>
+        `;
+      }
+
+      if (this.tab === 'setup') html += this.renderSetup();
+      else if (this.tab === 'library') html += this.renderLibrary();
+      else if (this.tab === 'stats') html += this.renderStats();
+      else if (this.tab === 'backup') html += this.renderBackup();
+      else if (this.tab === 'results') html += this.renderResults();
+
+      Host.rootEl.innerHTML = html;
+      this.bindGlobal();
+      if (this.tab === 'setup') this.bindSetup();
+      else if (this.tab === 'library') this.bindLibrary();
+      else if (this.tab === 'stats') this.bindStats();
+      else if (this.tab === 'backup') this.bindBackup();
+      else if (this.tab === 'results') this.bindResults();
+    },
+
+    bindGlobal() {
+      const r = Host.rootEl;
+      r.querySelectorAll('[data-qcm-tab]').forEach(b => b.addEventListener('click', () => { this.tab = b.dataset.qcmTab; this.render(); }));
+      r.querySelector('#qcm-resume')?.addEventListener('click', () => TestRunner.resume(State.local_meta.active_session));
+      r.querySelector('#qcm-discard')?.addEventListener('click', async () => { State.local_meta.active_session = null; await DB.put('local_meta', State.local_meta); this.render(); });
+      r.querySelector('#qcm-del-demo')?.addEventListener('click', () => DB.deleteDemoBank());
+    },
+
+    renderTree({ mode, activeType, activeId, search = '' }) {
+      const q = search.trim().toLowerCase(), isLib = mode === 'library';
+      const selCls = isLib ? 'js-qcm-lib-sel' : 'js-qcm-setup-sel';
+      const allBanks = DB.activeBanks();
+      const matches = (fid) => {
+        if (!q) return true;
+        const f = DB.getFolderById(fid);
+        if (f && f.name.toLowerCase().includes(q)) return true;
+        if (DB.getChildFolders(fid).some(cf => matches(cf.id))) return true;
+        return DB.getSubjectsInFolder(fid, false).some(s => s.name.toLowerCase().includes(q));
+      };
+      const renderSubj = (s) => {
+        if (q && !s.name.toLowerCase().includes(q) && !DB.getFolderPathText(s.folder_id).toLowerCase().includes(q)) return '';
+        const cnt = allBanks.filter(b => b.subject_id === s.id).length;
+        return `
+          <div class="qcm-tree-row ${activeType === 'subject' && activeId === s.id ? 'active' : ''}">
+            <span class="qcm-tree-spacer"></span>
+            <button type="button" class="qcm-tree-main ${selCls}" data-stype="subject" data-sid="${Utils.esc(s.id)}">
+              ${ICONS.book}<span class="qcm-tree-name">${Utils.esc(s.name)}</span><span class="qcm-tree-cnt">${cnt} bq.</span>
+            </button>
+            ${isLib ? `<div class="qcm-tree-acts">
+              <button type="button" class="qcm-tree-act js-qcm-edit-s" data-id="${Utils.esc(s.id)}">${ICONS.edit}</button>
+              <button type="button" class="qcm-tree-act danger js-qcm-del-s" data-id="${Utils.esc(s.id)}">${ICONS.trash}</button>
+            </div>` : ''}
+          </div>`;
+      };
+      const renderFold = (f) => {
+        if (!matches(f.id)) return '';
+        const cf = DB.getChildFolders(f.id), cs = DB.getSubjectsInFolder(f.id, false);
+        const has = cf.length > 0 || cs.length > 0, col = !q && this.collapsed.has(f.id);
+        const st = DB.getFolderStats(f.id);
+        return `
+          <div>
+            <div class="qcm-tree-row ${activeType === 'folder' && activeId === f.id ? 'active' : ''}">
+              ${has ? `<button type="button" class="qcm-tree-toggle js-qcm-tog" data-fid="${Utils.esc(f.id)}">${col ? ICONS.chevRight : ICONS.chevDown}</button>` : `<span class="qcm-tree-spacer"></span>`}
+              <button type="button" class="qcm-tree-main is-folder ${selCls}" data-stype="folder" data-sid="${Utils.esc(f.id)}">
+                <span class="qcm-tree-dot" style="background:${Utils.esc(f.color || FOLDER_COLORS[0])}"></span>
+                <span class="qcm-tree-name">${Utils.esc(f.name)}</span><span class="qcm-tree-cnt">${st.banks} bq.</span>
+              </button>
+              ${isLib ? `<div class="qcm-tree-acts">
+                <button type="button" class="qcm-tree-act js-qcm-add-in" data-id="${Utils.esc(f.id)}">${ICONS.plus}</button>
+                <button type="button" class="qcm-tree-act js-qcm-edit-f" data-id="${Utils.esc(f.id)}">${ICONS.edit}</button>
+                <button type="button" class="qcm-tree-act danger js-qcm-del-f" data-id="${Utils.esc(f.id)}">${ICONS.trash}</button>
+              </div>` : ''}
+            </div>
+            ${has && !col ? `<div class="qcm-tree-children">${cf.map(renderFold).join('')}${cs.map(renderSubj).join('')}</div>` : ''}
+          </div>`;
+      };
+      const fHTML = DB.getChildFolders(null).map(renderFold).join('');
+      const sHTML = DB.getSubjectsInFolder(null, false).map(renderSubj).join('');
+      return `
+        <div class="qcm-tree-list">
+          <div class="qcm-tree-row ${activeType === 'ALL' ? 'active' : ''}">
+            <span class="qcm-tree-spacer"></span>
+            <button type="button" class="qcm-tree-main is-folder ${selCls}" data-stype="ALL" data-sid="ALL">
+              ${ICONS.layers}<span class="qcm-tree-name">Toutes les matières</span><span class="qcm-tree-cnt">${allBanks.length} bq.</span>
+            </button>
+          </div>
+          ${fHTML ? `<div class="qcm-tree-sec">Subdivisions</div>${fHTML}` : ''}
+          ${sHTML ? `<div class="qcm-tree-sec">${fHTML ? 'Hors subdivision' : 'Matières'}</div>${sHTML}` : ''}
+        </div>`;
+    },
+
+    getFilteredQuestions() {
+      const st = this.setup;
+      const allowedBanks = DB.getBanksForScope(st.scopeType, st.scopeId);
+      const selBankIds = st.selectedBankIds === null ? new Set(allowedBanks.map(b => b.id)) : new Set(st.selectedBankIds.filter(id => allowedBanks.some(b => b.id === id)));
+      let qs = DB.activeQuestions().filter(q => selBankIds.has(q.bank_id));
+      if (st.selectedChapters !== null) {
+        const chSet = new Set(st.selectedChapters);
+        qs = qs.filter(q => chSet.has(`${q.bank_id}::${q.chapitre || 'Général'}`));
+      }
+      const diffSet = new Set(st.difficulties);
+      qs = qs.filter(q => diffSet.has(q.difficulte || 'moyen'));
+      if (st.focusMode === 'errors') {
+        qs = qs.slice().sort((a, b) => {
+          const ra = DB.getStat(a.id), rb = DB.getStat(b.id);
+          return ((rb.seen ? rb.errors / rb.seen : 0) - (ra.seen ? ra.errors / ra.seen : 0)) || (rb.errors - ra.errors);
+        });
+      } else if (st.focusMode === 'unseen') {
+        qs = qs.filter(q => DB.getStat(q.id).seen === 0);
+      } else if (st.focusMode === 'mastered') {
+        qs = qs.filter(q => { const r = DB.getStat(q.id); return r.seen > 0 && (r.successes / r.seen) >= 0.8; });
+      }
+      return { qs, allowedBanks, selBankIds };
+    },
+
+    renderSetup() {
+      const st = this.setup;
+      const { qs, allowedBanks, selBankIds } = this.getFilteredQuestions();
+      const chapGroups = [];
+      allowedBanks.filter(b => selBankIds.has(b.id)).forEach(b => {
+        const chs = Array.from(new Set(DB.activeQuestions().filter(q => q.bank_id === b.id).map(q => q.chapitre || 'Général')));
+        if (chs.length) chapGroups.push({ bank: b, chapters: chs });
+      });
+      const eff = Math.min(Math.max(1, Number(st.count) || 1), qs.length);
+      const secPerQ = st.timeUnit === 'min' ? st.timePerQ * 60 : st.timePerQ;
+      const totalStr = Utils.clock(secPerQ * eff);
+
+      return `
+        <div class="qcm-card" style="border-left:4px solid var(--qcm-primary);">
+          <div class="qcm-between">
+            <div>
+              <h2>Configurer une session QCM</h2>
+              <p class="qcm-muted" style="margin:0;"><strong style="color:var(--qcm-primary);font-size:1.05rem;">${qs.length}</strong> question(s) disponible(s)</p>
+            </div>
+            <button type="button" class="qcm-btn qcm-btn-primary" id="qcm-start-btn" ${qs.length === 0 ? 'disabled' : ''}>${ICONS.play} Démarrer (${qs.length ? eff : 0} Q)</button>
+          </div>
+        </div>
+        <div class="qcm-grid-2">
+          <div class="qcm-card">
+            <div class="qcm-card-header"><h3>1. Matières &amp; Banques</h3><button type="button" class="qcm-btn qcm-btn-sm" id="qcm-go-lib">Organiser</button></div>
+            <div class="qcm-search-wrap">${ICONS.search}<input type="text" id="qcm-setup-search" placeholder="Filtrer..." value="${Utils.esc(st.treeSearch)}"></div>
+            <div class="qcm-tree-picker">${this.renderTree({ mode: 'setup', activeType: st.scopeType, activeId: st.scopeId, search: st.treeSearch })}</div>
+            <div class="qcm-between" style="margin-bottom:0.4rem;">
+              <span class="qcm-label" style="margin:0;">Banques (${allowedBanks.length})</span>
+              <div class="qcm-row"><button type="button" class="qcm-btn qcm-btn-sm" id="qcm-bk-all">Toutes</button><button type="button" class="qcm-btn qcm-btn-sm" id="qcm-bk-none">Aucune</button></div>
+            </div>
+            <div class="qcm-scroll">
+              ${allowedBanks.length === 0 ? `<p class="qcm-muted" style="padding:0.4rem;">Aucune banque. Importez un JSON dans Bibliothèque.</p>` :
+                allowedBanks.map(b => `<label class="qcm-check" style="display:flex;"><input type="checkbox" class="js-qcm-bk" value="${Utils.esc(b.id)}" ${selBankIds.has(b.id) ? 'checked' : ''}><span><strong>${Utils.esc(b.titre)}</strong> <span class="qcm-muted">(${DB.activeQuestions().filter(q => q.bank_id === b.id).length} Q)</span></span></label>`).join('')}
+            </div>
+          </div>
+
+          <div class="qcm-card">
+            <div class="qcm-card-header"><h3>2. Chapitres &amp; Options</h3></div>
+            <div class="qcm-between" style="margin-bottom:0.4rem;">
+              <span class="qcm-label" style="margin:0;">Chapitres inclus</span>
+              <div class="qcm-row"><button type="button" class="qcm-btn qcm-btn-sm" id="qcm-ch-all">Tous</button><button type="button" class="qcm-btn qcm-btn-sm" id="qcm-ch-none">Aucun</button></div>
+            </div>
+            <div class="qcm-scroll" style="margin-bottom:0.85rem;max-height:155px;">
+              ${chapGroups.length === 0 ? `<p class="qcm-muted" style="padding:0.4rem;">Sélectionnez au moins une banque.</p>` :
+                chapGroups.map(g => `<div class="qcm-sm" style="font-weight:700;color:var(--qcm-primary);padding:0.2rem 0.4rem;">${Utils.esc(g.bank.titre)}</div>${g.chapters.map(ch => {
+                  const key = `${g.bank.id}::${ch}`;
+                  return `<label class="qcm-check" style="display:flex;"><input type="checkbox" class="js-qcm-ch" value="${Utils.esc(key)}" ${st.selectedChapters === null || st.selectedChapters.includes(key) ? 'checked' : ''}><span>${Utils.esc(ch)}</span></label>`;
+                }).join('')}`).join('')}
+            </div>
+            <div class="qcm-group">
+              <label class="qcm-label">Nombre de questions</label>
+              <div class="qcm-row">
+                <input type="number" id="qcm-count" min="1" max="${Math.max(1, qs.length)}" value="${st.count}" style="width:90px;">
+                <button type="button" class="qcm-btn qcm-btn-sm js-qcm-cnt" data-n="10">10</button>
+                <button type="button" class="qcm-btn qcm-btn-sm js-qcm-cnt" data-n="20">20</button>
+                <button type="button" class="qcm-btn qcm-btn-sm js-qcm-cnt" data-n="30">30</button>
+                <button type="button" class="qcm-btn qcm-btn-sm js-qcm-cnt" data-n="${qs.length || 1}">Toutes (${qs.length})</button>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;">
+              <label class="qcm-check"><input type="checkbox" id="qcm-shuf-q" ${st.shuffleQuestions ? 'checked' : ''}> Mélanger les questions</label>
+              <label class="qcm-check"><input type="checkbox" id="qcm-shuf-p" ${st.shuffleProps ? 'checked' : ''}> Mélanger les propositions</label>
+              <label class="qcm-check"><input type="checkbox" id="qcm-exam" ${st.examMode ? 'checked' : ''}> Mode examen réel (masquer chapitre et difficulté)</label>
+            </div>
+          </div>
+
+          <div class="qcm-card">
+            <div class="qcm-card-header"><h3>3. Barème &amp; Chronomètre</h3></div>
+            <div class="qcm-group">
+              <label class="qcm-label">Mode de notation</label>
+              <select id="qcm-scoring">${Object.entries(Scoring.LABELS).map(([k, v]) => `<option value="${k}" ${st.scoring.mode === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+            </div>
+            ${st.scoring.mode === 'custom' ? `
+              <div class="qcm-grid-3" style="background:var(--qcm-surface-alt);padding:0.7rem;border-radius:var(--qcm-r-sm);margin-bottom:0.85rem;">
+                <div><label class="qcm-label">+X bonne</label><input type="number" step="0.1" id="qcm-sc-p" value="${st.scoring.plus}"></div>
+                <div><label class="qcm-label">-Y fausse</label><input type="number" step="0.1" id="qcm-sc-m" value="${st.scoring.minus}"></div>
+                <div><label class="qcm-label">Z vide</label><input type="number" step="0.1" id="qcm-sc-u" value="${st.scoring.unanswered}"></div>
+                <div style="grid-column:1/-1;"><label class="qcm-check"><input type="checkbox" id="qcm-sc-f0" ${st.scoring.floor0 ? 'checked' : ''}> Plancher à 0 par question</label></div>
+              </div>` : ''}
+            <div class="qcm-group">
+              <label class="qcm-label">Temps par question</label>
+              <div class="qcm-row">
+                <input type="number" id="qcm-tval" min="5" value="${st.timePerQ}" style="width:95px;">
+                <select id="qcm-tunit" style="width:120px;"><option value="sec" ${st.timeUnit === 'sec' ? 'selected' : ''}>Secondes</option><option value="min" ${st.timeUnit === 'min' ? 'selected' : ''}>Minutes</option></select>
+                <span class="qcm-muted">Total : <strong>${totalStr}</strong></span>
+              </div>
+            </div>
+            <div class="qcm-group">
+              <label class="qcm-label">Mode de chronomètre</label>
+              <select id="qcm-tmode">
+                <option value="global" ${st.timerMode === 'global' ? 'selected' : ''}>Chrono global (${totalStr})</option>
+                <option value="per_question" ${st.timerMode === 'per_question' ? 'selected' : ''}>Chrono strict par question</option>
+                <option value="free" ${st.timerMode === 'free' ? 'selected' : ''}>Mode libre (sans limite)</option>
+              </select>
+            </div>
+            <div class="qcm-group">
+              <label class="qcm-label">Moment de la correction</label>
+              <select id="qcm-rmode">
+                <option value="deferred" ${st.responseMode === 'deferred' ? 'selected' : ''}>Correction différée à la fin (examen)</option>
+                <option value="immediate" ${st.responseMode === 'immediate' ? 'selected' : ''}>Correction immédiate après chaque question</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="qcm-card">
+            <div class="qcm-card-header"><h3>4. Difficulté &amp; Ciblage</h3></div>
+            <div class="qcm-row" style="margin-bottom:0.5rem;">
+              <button type="button" class="qcm-btn qcm-btn-sm js-qcm-prof" data-p="all">Équilibré</button>
+              <button type="button" class="qcm-btn qcm-btn-sm js-qcm-prof" data-p="consolidation">Consolidation</button>
+              <button type="button" class="qcm-btn qcm-btn-sm js-qcm-prof" data-p="examen">Examen</button>
+              <button type="button" class="qcm-btn qcm-btn-sm js-qcm-prof" data-p="pieges">Pièges</button>
+            </div>
+            <div class="qcm-row" style="margin-bottom:0.55rem;">
+              ${DIFFICULTIES.map(d => `<label class="qcm-check"><input type="checkbox" class="js-qcm-diff" value="${d.key}" ${st.difficulties.includes(d.key) ? 'checked' : ''}><span class="qcm-badge ${d.color}">${d.label}</span></label>`).join('')}
+            </div>
+            <label class="qcm-check" style="margin-bottom:0.65rem;"><input type="checkbox" id="qcm-use-w" ${st.useWeights ? 'checked' : ''}> Pondérer les proportions par difficulté</label>
+            ${st.useWeights ? `<div class="qcm-grid-3" style="background:var(--qcm-surface-alt);padding:0.6rem;border-radius:var(--qcm-r-sm);margin-bottom:0.8rem;">${DIFFICULTIES.filter(d => st.difficulties.includes(d.key)).map(d => `<div><label class="qcm-label">${d.label}</label><input type="number" min="0" max="10" class="js-qcm-w" data-k="${d.key}" value="${st.weights[d.key] ?? 1}"></div>`).join('')}</div>` : ''}
+            <div class="qcm-group">
+              <label class="qcm-label">Ciblage des questions</label>
+              <select id="qcm-focus">
+                <option value="all" ${st.focusMode === 'all' ? 'selected' : ''}>Toutes les questions filtrées (tirage classique)</option>
+                <option value="errors" ${st.focusMode === 'errors' ? 'selected' : ''}>Erreurs fréquentes en priorité</option>
+                <option value="unseen" ${st.focusMode === 'unseen' ? 'selected' : ''}>Questions jamais vues</option>
+                <option value="mastered" ${st.focusMode === 'mastered' ? 'selected' : ''}>Questions réussies (≥ 80 %)</option>
+              </select>
+            </div>
+          </div>
+        </div>`;
+    },
+
+    bindSetup() {
+      const r = Host.rootEl, st = this.setup;
+      r.querySelector('#qcm-go-lib')?.addEventListener('click', () => { this.tab = 'library'; this.render(); });
+      r.querySelector('#qcm-setup-search')?.addEventListener('input', e => {
+        const p = e.target.selectionStart; st.treeSearch = e.target.value; this.render();
+        const inp = Host.rootEl.querySelector('#qcm-setup-search'); if (inp) { inp.focus(); inp.setSelectionRange(p, p); }
+      });
+      r.querySelectorAll('.js-qcm-tog').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); this.toggleFolder(b.dataset.fid); }));
+      r.querySelectorAll('.js-qcm-setup-sel').forEach(b => b.addEventListener('click', () => { st.scopeType = b.dataset.stype; st.scopeId = b.dataset.sid; st.selectedBankIds = null; st.selectedChapters = null; this.render(); }));
+      r.querySelectorAll('.js-qcm-bk').forEach(cb => cb.addEventListener('change', () => { st.selectedBankIds = Array.from(r.querySelectorAll('.js-qcm-bk:checked')).map(x => x.value); st.selectedChapters = null; this.render(); }));
+      r.querySelector('#qcm-bk-all')?.addEventListener('click', () => { st.selectedBankIds = null; st.selectedChapters = null; this.render(); });
+      r.querySelector('#qcm-bk-none')?.addEventListener('click', () => { st.selectedBankIds = []; st.selectedChapters = []; this.render(); });
+      r.querySelectorAll('.js-qcm-ch').forEach(cb => cb.addEventListener('change', () => { st.selectedChapters = Array.from(r.querySelectorAll('.js-qcm-ch:checked')).map(x => x.value); this.render(); }));
+      r.querySelector('#qcm-ch-all')?.addEventListener('click', () => { st.selectedChapters = null; this.render(); });
+      r.querySelector('#qcm-ch-none')?.addEventListener('click', () => { st.selectedChapters = []; this.render(); });
+      r.querySelector('#qcm-count')?.addEventListener('change', e => { st.count = Math.max(1, Number(e.target.value) || 1); this.render(); });
+      r.querySelectorAll('.js-qcm-cnt').forEach(b => b.addEventListener('click', () => { st.count = Number(b.dataset.n) || 1; this.render(); }));
+      r.querySelector('#qcm-shuf-q')?.addEventListener('change', e => { st.shuffleQuestions = e.target.checked; });
+      r.querySelector('#qcm-shuf-p')?.addEventListener('change', e => { st.shuffleProps = e.target.checked; });
+      r.querySelector('#qcm-exam')?.addEventListener('change', e => { st.examMode = e.target.checked; });
+      r.querySelector('#qcm-scoring')?.addEventListener('change', e => { st.scoring.mode = e.target.value; this.render(); });
+      r.querySelector('#qcm-sc-p')?.addEventListener('change', e => { st.scoring.plus = Number(e.target.value); });
+      r.querySelector('#qcm-sc-m')?.addEventListener('change', e => { st.scoring.minus = Number(e.target.value); });
+      r.querySelector('#qcm-sc-u')?.addEventListener('change', e => { st.scoring.unanswered = Number(e.target.value); });
+      r.querySelector('#qcm-sc-f0')?.addEventListener('change', e => { st.scoring.floor0 = e.target.checked; });
+      r.querySelector('#qcm-tval')?.addEventListener('change', e => { st.timePerQ = Math.max(5, Number(e.target.value) || 60); this.render(); });
+      r.querySelector('#qcm-tunit')?.addEventListener('change', e => { st.timeUnit = e.target.value; this.render(); });
+      r.querySelector('#qcm-tmode')?.addEventListener('change', e => { st.timerMode = e.target.value; this.render(); });
+      r.querySelector('#qcm-rmode')?.addEventListener('change', e => { st.responseMode = e.target.value; this.render(); });
+      r.querySelectorAll('.js-qcm-diff').forEach(cb => cb.addEventListener('change', () => { st.difficulties = Array.from(r.querySelectorAll('.js-qcm-diff:checked')).map(x => x.value); this.render(); }));
+      r.querySelectorAll('.js-qcm-prof').forEach(b => b.addEventListener('click', () => {
+        const p = b.dataset.p;
+        st.difficulties = p === 'all' ? DIFFICULTIES.map(d => d.key) : p === 'consolidation' ? ['tres_facile', 'facile', 'moyen'] : p === 'examen' ? ['moyen', 'difficile', 'tres_difficile'] : ['difficile', 'tres_difficile'];
+        this.render();
+      }));
+      r.querySelector('#qcm-use-w')?.addEventListener('change', e => { st.useWeights = e.target.checked; this.render(); });
+      r.querySelectorAll('.js-qcm-w').forEach(inp => inp.addEventListener('change', e => { st.weights[inp.dataset.k] = Math.max(0, Number(e.target.value) || 0); }));
+      r.querySelector('#qcm-focus')?.addEventListener('change', e => { st.focusMode = e.target.value; this.render(); });
+
+      r.querySelector('#qcm-start-btn')?.addEventListener('click', () => {
+        const { qs } = this.getFilteredQuestions();
+        if (!qs.length) return;
+        const targetN = Math.min(Math.max(1, Number(st.count) || 1), qs.length);
+        let chosen = [];
+        if (st.useWeights && st.focusMode !== 'errors') {
+          const pools = {}; DIFFICULTIES.forEach(d => { pools[d.key] = Utils.shuffle(qs.filter(q => q.difficulte === d.key)); });
+          const totW = st.difficulties.reduce((acc, k) => acc + (st.weights[k] || 0), 0) || 1;
+          st.difficulties.forEach(k => { chosen.push(...pools[k].splice(0, Math.round(targetN * ((st.weights[k] || 0) / totW)))); });
+          const rem = Utils.shuffle(Object.values(pools).flat());
+          while (chosen.length < targetN && rem.length) chosen.push(rem.shift());
+          chosen = chosen.slice(0, targetN);
+        } else {
+          chosen = (st.focusMode === 'errors' ? qs : (st.shuffleQuestions ? Utils.shuffle(qs) : qs)).slice(0, targetN);
+        }
+        const name = st.scopeType === 'folder' ? DB.getFolderPathText(st.scopeId) : st.scopeType === 'subject' ? DB.getSubjectPathText(st.scopeId) : 'Toutes matières';
+        TestRunner.start(chosen, {
+          subjectName: name || 'Session QCM', shuffleQuestions: st.shuffleQuestions, shuffleProps: st.shuffleProps,
+          examMode: st.examMode, scoring: JSON.parse(JSON.stringify(st.scoring)),
+          timePerQ: st.timePerQ, timeUnit: st.timeUnit, timerMode: st.timerMode, responseMode: st.responseMode
+        });
+      });
+    },
+
+    renderLibrary() {
+      if (this.libInspectBankId) return this.renderBankQuestions(this.libInspectBankId);
+      if (this.libSel.type === 'folder' && !DB.getFolderById(this.libSel.id)) this.libSel = { type: 'ALL', id: 'ALL' };
+      if (this.libSel.type === 'subject' && !State.subjects.some(s => s.id === this.libSel.id && !s.deleted_at)) this.libSel = { type: 'ALL', id: 'ALL' };
+      const sel = this.libSel, visibleBanks = DB.getBanksForScope(sel.type, sel.id), allQs = DB.activeQuestions();
+      const crumbs = [{ type: 'ALL', id: 'ALL', label: 'Toutes les matières' }];
+      if (sel.type === 'folder') DB.getFolderPath(sel.id).forEach(f => crumbs.push({ type: 'folder', id: f.id, label: f.name }));
+      else if (sel.type === 'subject') {
+        const s = State.subjects.find(x => x.id === sel.id && !x.deleted_at);
+        if (s) { DB.getFolderPath(s.folder_id).forEach(f => crumbs.push({ type: 'folder', id: f.id, label: f.name })); crumbs.push({ type: 'subject', id: s.id, label: s.name }); }
+      }
+      const cFolds = sel.type === 'ALL' ? DB.getChildFolders(null) : sel.type === 'folder' ? DB.getChildFolders(sel.id) : [];
+      const cSubjs = sel.type === 'ALL' ? DB.getSubjectsInFolder(null, false) : sel.type === 'folder' ? DB.getSubjectsInFolder(sel.id, false) : [];
+
+      return `
+        <div class="qcm-card">
+          <div class="qcm-card-header">
+            <h3>Importer des banques QCM (.json)</h3>
+            <div class="qcm-row">
+              <button type="button" class="qcm-btn qcm-btn-primary qcm-btn-sm" id="qcm-paste-json">${ICONS.plus} Coller JSON</button>
+              <label class="qcm-btn qcm-btn-sm" style="margin:0;">${ICONS.upload} Fichier(s) .json<input type="file" id="qcm-file-in" accept=".json,application/json" multiple class="qcm-hidden"></label>
+            </div>
+          </div>
+          <div class="qcm-dropzone" id="qcm-dz"><strong>Glissez-déposez vos fichiers <code>.json</code> ici</strong><div class="qcm-muted">Schéma v1.0 • Classement automatique par matière</div></div>
+        </div>
+        <div class="qcm-lib-layout">
+          <div class="qcm-card" style="padding:1rem;">
+            <div class="qcm-row" style="margin-bottom:0.65rem;">
+              <button type="button" class="qcm-btn qcm-btn-primary qcm-btn-sm" id="qcm-add-f" style="flex:1;">${ICONS.folderPlus} Subdivision</button>
+              <button type="button" class="qcm-btn qcm-btn-sm" id="qcm-add-s" style="flex:1;">${ICONS.plus} Matière</button>
+            </div>
+            <div class="qcm-search-wrap">${ICONS.search}<input type="text" id="qcm-lib-search" placeholder="Filtrer..." value="${Utils.esc(this.libTreeSearch)}"></div>
+            ${this.renderTree({ mode: 'library', activeType: sel.type, activeId: sel.id, search: this.libTreeSearch })}
+          </div>
+          <div class="qcm-card">
+            <div class="qcm-breadcrumb">${crumbs.map((c, i) => `${i > 0 ? '<span class="qcm-muted">›</span>' : ''}<button type="button" class="qcm-crumb-btn ${i === crumbs.length - 1 ? 'current' : 'js-qcm-lib-sel'}" data-stype="${c.type}" data-sid="${Utils.esc(c.id)}">${Utils.esc(c.label)}</button>`).join('')}</div>
+            <div class="qcm-card-header">
+              <h3>${Utils.esc(crumbs[crumbs.length - 1].label)} <span class="qcm-badge qcm-badge-neutral">${visibleBanks.length} banque(s)</span></h3>
+              <div class="qcm-row">
+                ${sel.type === 'folder' ? `<button type="button" class="qcm-btn qcm-btn-sm" id="qcm-ctx-f">${ICONS.folderPlus} Sous-division</button><button type="button" class="qcm-btn qcm-btn-primary qcm-btn-sm" id="qcm-ctx-s">${ICONS.plus} Matière</button>` : ''}
+              </div>
+            </div>
+            ${(cFolds.length || cSubjs.length) ? `<div class="qcm-subcards">
+              ${cFolds.map(f => { const st = DB.getFolderStats(f.id); return `<button type="button" class="qcm-subcard js-qcm-lib-sel" data-stype="folder" data-sid="${Utils.esc(f.id)}"><span style="color:${Utils.esc(f.color || FOLDER_COLORS[0])}">${ICONS.folder}</span><div><div style="font-weight:700;font-size:0.88rem;">${Utils.esc(f.name)}</div><div class="qcm-muted" style="font-size:0.75rem;">${st.banks} bq. • ${st.questions} Q</div></div></button>`; }).join('')}
+              ${cSubjs.map(s => { const bks = DB.activeBanks().filter(b => b.subject_id === s.id); return `<button type="button" class="qcm-subcard js-qcm-lib-sel" data-stype="subject" data-sid="${Utils.esc(s.id)}"><span style="color:var(--qcm-primary)">${ICONS.book}</span><div><div style="font-weight:700;font-size:0.88rem;">${Utils.esc(s.name)}</div><div class="qcm-muted" style="font-size:0.75rem;">${bks.length} banque(s)</div></div></button>`; }).join('')}
+            </div>` : ''}
+            ${visibleBanks.length === 0 ? `<p class="qcm-muted">Aucune banque dans cette vue.</p>` : `<div style="display:flex;flex-direction:column;gap:0.75rem;">
+              ${visibleBanks.map(b => `<div style="border:1px solid var(--qcm-border);border-radius:var(--qcm-r-sm);padding:0.9rem;background:var(--qcm-surface-alt);">
+                <div class="qcm-between">
+                  <div>
+                    <div class="qcm-row"><strong>${Utils.esc(b.titre)}</strong><span class="qcm-badge qcm-badge-primary">${Utils.esc(DB.getSubjectPathText(b.subject_id) || b.matiere)}</span><span class="qcm-badge qcm-badge-neutral">${allQs.filter(q => q.bank_id === b.id).length} Q</span></div>
+                    ${b.description ? `<div class="qcm-muted" style="margin-top:0.3rem;">${Utils.esc(b.description)}</div>` : ''}
+                  </div>
+                  <div class="qcm-row">
+                    <button type="button" class="qcm-btn qcm-btn-primary qcm-btn-sm js-qcm-insp" data-id="${Utils.esc(b.id)}">Questions</button>
+                    <button type="button" class="qcm-btn qcm-btn-sm js-qcm-eb" data-id="${Utils.esc(b.id)}">Modifier</button>
+                    <button type="button" class="qcm-btn qcm-btn-sm js-qcm-exp" data-id="${Utils.esc(b.id)}">${ICONS.download} JSON</button>
+                    <button type="button" class="qcm-btn qcm-btn-danger qcm-btn-sm js-qcm-delb" data-id="${Utils.esc(b.id)}">${ICONS.trash}</button>
+                  </div>
+                </div>
+              </div>`).join('')}
+            </div>`}
+          </div>
+        </div>`;
+    },
+
+    renderBankQuestions(bankId) {
+      const bank = State.banks.find(b => b.id === bankId && !b.deleted_at);
+      if (!bank) { this.libInspectBankId = null; return this.renderLibrary(); }
+      let qs = DB.activeQuestions().filter(q => q.bank_id === bankId);
+      const s = this.libSearchQ.trim().toLowerCase();
+      if (s) qs = qs.filter(q => q.enonce.toLowerCase().includes(s) || (q.chapitre || '').toLowerCase().includes(s));
+      return `
+        <div class="qcm-card">
+          <div class="qcm-card-header">
+            <div><button type="button" class="qcm-btn qcm-btn-sm" id="qcm-back-bks" style="margin-bottom:0.4rem;">← Retour aux banques</button><h2>${Utils.esc(bank.titre)}</h2></div>
+            <div class="qcm-row">
+              <input type="text" id="qcm-qsearch" placeholder="Rechercher..." value="${Utils.esc(this.libSearchQ)}" style="width:210px;">
+              <button type="button" class="qcm-btn qcm-btn-primary qcm-btn-sm" id="qcm-add-q">${ICONS.plus} Question</button>
+            </div>
+          </div>
+          ${qs.map((q, i) => `<div style="border:1px solid var(--qcm-border);border-radius:var(--qcm-r-sm);padding:0.85rem;background:var(--qcm-surface-alt);margin-bottom:0.65rem;">
+            <div class="qcm-between" style="margin-bottom:0.35rem;">
+              <div class="qcm-row"><strong>#${i + 1}</strong><span class="qcm-badge qcm-badge-neutral">${Utils.esc(q.chapitre)}</span><span class="qcm-badge ${DIFF_MAP[q.difficulte]?.color || 'qcm-badge-primary'}">${DIFF_MAP[q.difficulte]?.label || q.difficulte}</span></div>
+              <div class="qcm-row"><button type="button" class="qcm-btn qcm-btn-sm js-qcm-eq" data-id="${Utils.esc(q.id)}">${ICONS.edit}</button><button type="button" class="qcm-btn qcm-btn-danger qcm-btn-sm js-qcm-dq" data-id="${Utils.esc(q.id)}">${ICONS.trash}</button></div>
+            </div>
+            <div style="font-weight:600;">${Utils.fmtText(q.enonce)}</div>
+          </div>`).join('') || `<p class="qcm-muted">Aucune question trouvée.</p>`}
+        </div>`;
+    },
+
+    bindLibrary() {
+      const r = Host.rootEl;
+      if (this.libInspectBankId) {
+        r.querySelector('#qcm-back-bks')?.addEventListener('click', () => { this.libInspectBankId = null; this.libSearchQ = ''; this.render(); });
+        r.querySelector('#qcm-qsearch')?.addEventListener('input', e => { this.libSearchQ = e.target.value; this.render(); });
+        r.querySelector('#qcm-add-q')?.addEventListener('click', () => this.openQEditor(this.libInspectBankId, null));
+        r.querySelectorAll('.js-qcm-eq').forEach(b => b.addEventListener('click', () => this.openQEditor(this.libInspectBankId, b.dataset.id)));
+        r.querySelectorAll('.js-qcm-dq').forEach(b => b.addEventListener('click', async () => {
+          const q = State.questions.find(x => x.id === b.dataset.id);
+          if (q) { q.deleted_at = Utils.nowISO(); q.updated_at = q.deleted_at; await DB.put('questions', q); DB.notifyDirty(); this.render(); }
+        }));
+        return;
+      }
+      r.querySelector('#qcm-file-in')?.addEventListener('change', e => Importer.handleFiles(e.target.files));
+      const dz = r.querySelector('#qcm-dz');
+      if (dz) {
+        dz.ondragover = e => { e.preventDefault(); dz.classList.add('dragover'); };
+        dz.ondragleave = () => dz.classList.remove('dragover');
+        dz.ondrop = e => { e.preventDefault(); dz.classList.remove('dragover'); Importer.handleFiles(e.dataTransfer.files); };
+      }
+      r.querySelector('#qcm-paste-json')?.addEventListener('click', () => {
+        Modal.open('Coller une banque JSON', `<textarea id="qcm-pj-txt" style="min-height:220px;font-family:monospace;" placeholder='{"schema_version":"1.0","banque":{...},"questions":[...]}'></textarea><div id="qcm-pj-err" style="color:var(--qcm-danger-text);margin-top:0.4rem;"></div>`,
+          `<button type="button" class="qcm-btn" data-qcm-close>Annuler</button><button type="button" class="qcm-btn qcm-btn-primary" id="qcm-pj-ok">Importer</button>`, true);
+        document.getElementById('qcm-pj-ok').onclick = async () => {
+          try {
+            const obj = JSON.parse(document.getElementById('qcm-pj-txt').value.trim());
+            const err = Importer.validate(obj);
+            if (err) { document.getElementById('qcm-pj-err').textContent = err; return; }
+            Modal.close(); await Importer.processBank(obj);
+          } catch (e) { document.getElementById('qcm-pj-err').textContent = `JSON invalide : ${e.message}`; }
+        };
+      });
+      r.querySelector('#qcm-lib-search')?.addEventListener('input', e => {
+        const p = e.target.selectionStart; this.libTreeSearch = e.target.value; this.render();
+        const inp = Host.rootEl.querySelector('#qcm-lib-search'); if (inp) { inp.focus(); inp.setSelectionRange(p, p); }
+      });
+      r.querySelectorAll('.js-qcm-tog').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); this.toggleFolder(b.dataset.fid); }));
+      r.querySelectorAll('.js-qcm-lib-sel').forEach(b => b.addEventListener('click', () => { this.libSel = { type: b.dataset.stype, id: b.dataset.sid }; this.render(); }));
+      const curF = this.libSel.type === 'folder' ? this.libSel.id : null;
+      r.querySelector('#qcm-add-f')?.addEventListener('click', () => this.openFolderModal(null, curF));
+      r.querySelector('#qcm-ctx-f')?.addEventListener('click', () => this.openFolderModal(null, this.libSel.id));
+      r.querySelector('#qcm-add-s')?.addEventListener('click', () => this.openSubjectModal(null, curF));
+      r.querySelector('#qcm-ctx-s')?.addEventListener('click', () => this.openSubjectModal(null, this.libSel.id));
+      r.querySelectorAll('.js-qcm-add-in').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); this.openSubjectModal(null, b.dataset.id); }));
+      r.querySelectorAll('.js-qcm-edit-f').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); this.openFolderModal(b.dataset.id); }));
+      r.querySelectorAll('.js-qcm-del-f').forEach(b => b.addEventListener('click', async e => {
+        e.stopPropagation();
+        const f = DB.getFolderById(b.dataset.id); if (!f) return;
+        const now = Utils.nowISO(), pid = f.parent_id || null;
+        State.folders.forEach(c => { if (c.parent_id === f.id && !c.deleted_at) { c.parent_id = pid; c.updated_at = now; } });
+        State.subjects.forEach(s => { if (s.folder_id === f.id && !s.deleted_at) { s.folder_id = pid; s.updated_at = now; } });
+        f.deleted_at = now; f.updated_at = now;
+        await DB.persistAll(); DB.notifyDirty(); this.render();
+      }));
+      r.querySelectorAll('.js-qcm-edit-s').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); this.openSubjectModal(b.dataset.id); }));
+      r.querySelectorAll('.js-qcm-del-s').forEach(b => b.addEventListener('click', e => {
+        e.stopPropagation();
+        const s = State.subjects.find(x => x.id === b.dataset.id); if (!s) return;
+        Modal.open('Supprimer la matière ?', `<p>Supprimer <strong>${Utils.esc(s.name)}</strong> et toutes ses banques ?</p>`, `<button type="button" class="qcm-btn" data-qcm-close>Annuler</button><button type="button" class="qcm-btn qcm-btn-danger" id="qcm-cf-ds">Supprimer</button>`);
+        document.getElementById('qcm-cf-ds').onclick = async () => {
+          const now = Utils.nowISO(); s.deleted_at = now; s.updated_at = now;
+          State.banks.filter(bk => bk.subject_id === s.id).forEach(bk => { bk.deleted_at = now; bk.updated_at = now; State.questions.filter(q => q.bank_id === bk.id).forEach(q => { q.deleted_at = now; q.updated_at = now; }); });
+          await DB.persistAll(); DB.notifyDirty(); Modal.close(); this.render();
+        };
+      }));
+      r.querySelectorAll('.js-qcm-insp').forEach(b => b.addEventListener('click', () => { this.libInspectBankId = b.dataset.id; this.render(); }));
+      r.querySelectorAll('.js-qcm-exp').forEach(b => b.addEventListener('click', () => Importer.exportBank(b.dataset.id)));
+      r.querySelectorAll('.js-qcm-eb').forEach(b => b.addEventListener('click', () => {
+        const bk = State.banks.find(x => x.id === b.dataset.id); if (!bk) return;
+        Modal.open('Modifier la banque', `
+          <div class="qcm-group"><label class="qcm-label">Titre</label><input type="text" id="qcm-eb-t" value="${Utils.esc(bk.titre)}"></div>
+          <div class="qcm-group"><label class="qcm-label">Matière</label><select id="qcm-eb-s">${DB.activeSubjects().map(s => `<option value="${Utils.esc(s.id)}" ${s.id === bk.subject_id ? 'selected' : ''}>${Utils.esc(DB.getSubjectPathText(s.id))}</option>`).join('')}</select></div>
+          <div class="qcm-group"><label class="qcm-label">Description</label><textarea id="qcm-eb-d">${Utils.esc(bk.description || '')}</textarea></div>
+        `, `<button type="button" class="qcm-btn" data-qcm-close>Annuler</button><button type="button" class="qcm-btn qcm-btn-primary" id="qcm-eb-ok">Enregistrer</button>`);
+        document.getElementById('qcm-eb-ok').onclick = async () => {
+          const ns = State.subjects.find(s => s.id === document.getElementById('qcm-eb-s').value);
+          bk.titre = Utils.clean(document.getElementById('qcm-eb-t').value) || bk.titre;
+          bk.description = document.getElementById('qcm-eb-d').value.trim();
+          if (ns) { bk.subject_id = ns.id; bk.matiere = ns.name; }
+          bk.updated_at = Utils.nowISO();
+          await DB.put('banks', bk); DB.notifyDirty(); Modal.close(); this.render();
+        };
+      }));
+      r.querySelectorAll('.js-qcm-delb').forEach(b => b.addEventListener('click', () => {
+        const bk = State.banks.find(x => x.id === b.dataset.id); if (!bk) return;
+        Modal.open('Supprimer la banque ?', `<p>Supprimer <strong>${Utils.esc(bk.titre)}</strong> ?</p>`, `<button type="button" class="qcm-btn" data-qcm-close>Annuler</button><button type="button" class="qcm-btn qcm-btn-danger" id="qcm-cf-db">Supprimer</button>`);
+        document.getElementById('qcm-cf-db').onclick = async () => {
+          const now = Utils.nowISO(); bk.deleted_at = now; bk.updated_at = now;
+          State.questions.filter(q => q.bank_id === bk.id).forEach(q => { q.deleted_at = now; q.updated_at = now; });
+          await DB.persistAll(); DB.notifyDirty(); Modal.close(); this.render();
+        };
+      }));
+    },
+
+    openFolderModal(id = null, defParent = null) {
+      const ex = id ? DB.getFolderById(id) : null;
+      let col = ex?.color || FOLDER_COLORS[0];
+      const opts = DB.getFolderSelectOptions(ex?.id || null);
+      Modal.open(ex ? 'Modifier la subdivision' : 'Nouvelle subdivision', `
+        <div class="qcm-group"><label class="qcm-label">Nom</label><input type="text" id="qcm-fm-n" value="${Utils.esc(ex?.name || '')}" placeholder="Ex. L1, S1, UE1..."></div>
+        <div class="qcm-group"><label class="qcm-label">Parent</label><select id="qcm-fm-p"><option value="">Racine</option>${opts.map(o => `<option value="${Utils.esc(o.id)}" ${(ex ? ex.parent_id : defParent) === o.id ? 'selected' : ''}>${Utils.esc(o.label)}</option>`).join('')}</select></div>
+        <div class="qcm-group"><label class="qcm-label">Couleur</label><div class="qcm-swatches">${FOLDER_COLORS.map(c => `<button type="button" class="qcm-swatch ${c === col ? 'selected' : ''}" data-c="${c}" style="background:${c}"></button>`).join('')}</div></div>
+      `, `<button type="button" class="qcm-btn" data-qcm-close>Annuler</button><button type="button" class="qcm-btn qcm-btn-primary" id="qcm-fm-ok">Enregistrer</button>`);
+      document.querySelectorAll('.qcm-swatch').forEach(sw => sw.onclick = () => { col = sw.dataset.c; document.querySelectorAll('.qcm-swatch').forEach(x => x.classList.toggle('selected', x === sw)); });
+      document.getElementById('qcm-fm-ok').onclick = async () => {
+        const name = Utils.clean(document.getElementById('qcm-fm-n').value); if (!name) return;
+        const pid = document.getElementById('qcm-fm-p').value || null, now = Utils.nowISO();
+        if (ex) { ex.name = name; ex.parent_id = pid; ex.color = col; ex.updated_at = now; await DB.put('folders', ex); }
+        else { const f = { id: Utils.uid('fld'), name, parent_id: pid, color: col, updated_at: now }; State.folders.push(f); await DB.put('folders', f); }
+        DB.notifyDirty(); Modal.close(); this.render();
+      };
+    },
+
+    openSubjectModal(id = null, defFolder = null) {
+      const ex = id ? State.subjects.find(x => x.id === id && !x.deleted_at) : null;
+      const opts = DB.getFolderSelectOptions(null);
+      Modal.open(ex ? 'Modifier la matière' : 'Nouvelle matière', `
+        <div class="qcm-group"><label class="qcm-label">Nom de la matière</label><input type="text" id="qcm-sm-n" value="${Utils.esc(ex?.name || '')}"></div>
+        <div class="qcm-group"><label class="qcm-label">Subdivision</label><select id="qcm-sm-f"><option value="">Hors subdivision</option>${opts.map(o => `<option value="${Utils.esc(o.id)}" ${(ex ? ex.folder_id : defFolder) === o.id ? 'selected' : ''}>${Utils.esc(o.label)}</option>`).join('')}</select></div>
+      `, `<button type="button" class="qcm-btn" data-qcm-close>Annuler</button><button type="button" class="qcm-btn qcm-btn-primary" id="qcm-sm-ok">Enregistrer</button>`);
+      document.getElementById('qcm-sm-ok').onclick = async () => {
+        const name = Utils.clean(document.getElementById('qcm-sm-n').value); if (!name) return;
+        const fid = document.getElementById('qcm-sm-f').value || null, now = Utils.nowISO();
+        if (ex) { ex.name = name; ex.norm_name = Utils.norm(name); ex.folder_id = fid; ex.updated_at = now; State.banks.forEach(b => { if (b.subject_id === ex.id) { b.matiere = name; b.updated_at = now; } }); }
+        else { const s = Importer.ensureSubject(name, fid); s.folder_id = fid; s.updated_at = now; }
+        await DB.persistAll(); DB.notifyDirty(); Modal.close(); this.render();
+      };
+    },
+
+    openQEditor(bankId, qId) {
+      const ex = qId ? State.questions.find(q => q.id === qId) : null;
+      const q = ex ? JSON.parse(JSON.stringify(ex)) : {
+        id: Utils.uid('q'), bank_id: bankId, chapitre: 'Général', difficulte: 'moyen', enonce: '',
+        propositions: [{ id: 'p1', texte: '', correct: true, explication_specifique: '' }, { id: 'p2', texte: '', correct: false, explication_specifique: '' }],
+        explication: '', reference: '', tags: []
+      };
+      const drawProps = () => q.propositions.map((p, i) => `
+        <div style="border:1px solid var(--qcm-border);padding:0.6rem;border-radius:var(--qcm-r-sm);margin-bottom:0.45rem;">
+          <div class="qcm-between"><label class="qcm-check"><input type="checkbox" class="qcm-qe-c" data-i="${i}" ${p.correct ? 'checked' : ''}><strong>Prop ${Utils.letter(i).toUpperCase()} — Correcte</strong></label>${q.propositions.length > 2 ? `<button type="button" class="qcm-btn qcm-btn-danger qcm-btn-sm qcm-qe-del" data-i="${i}">×</button>` : ''}</div>
+          <input type="text" class="qcm-qe-t" data-i="${i}" placeholder="Texte" value="${Utils.esc(p.texte)}" style="margin-bottom:0.35rem;">
+          <input type="text" class="qcm-qe-e" data-i="${i}" placeholder="Explication spécifique (optionnelle)" value="${Utils.esc(p.explication_specifique || '')}">
+        </div>`).join('');
+      Modal.open(ex ? 'Éditer la question' : 'Nouvelle question', `
+        <div class="qcm-grid-2">
+          <div class="qcm-group"><label class="qcm-label">Chapitre</label><input type="text" id="qcm-qe-ch" value="${Utils.esc(q.chapitre)}"></div>
+          <div class="qcm-group"><label class="qcm-label">Difficulté</label><select id="qcm-qe-df">${DIFFICULTIES.map(d => `<option value="${d.key}" ${q.difficulte === d.key ? 'selected' : ''}>${d.label}</option>`).join('')}</select></div>
+        </div>
+        <div class="qcm-group"><label class="qcm-label">Énoncé</label><textarea id="qcm-qe-en">${Utils.esc(q.enonce)}</textarea></div>
+        <div class="qcm-between" style="margin-bottom:0.4rem;"><span class="qcm-label" style="margin:0;">Propositions</span><button type="button" class="qcm-btn qcm-btn-sm" id="qcm-qe-add">+ Proposition</button></div>
+        <div id="qcm-qe-wrap">${drawProps()}</div>
+        <div class="qcm-group"><label class="qcm-label">Explication globale</label><textarea id="qcm-qe-ex">${Utils.esc(q.explication)}</textarea></div>
+      `, `<button type="button" class="qcm-btn" data-qcm-close>Annuler</button><button type="button" class="qcm-btn qcm-btn-primary" id="qcm-qe-save">Enregistrer</button>`, true);
+      const sync = () => {
+        document.querySelectorAll('.qcm-qe-t').forEach(el => { q.propositions[el.dataset.i].texte = el.value; });
+        document.querySelectorAll('.qcm-qe-e').forEach(el => { q.propositions[el.dataset.i].explication_specifique = el.value; });
+        document.querySelectorAll('.qcm-qe-c').forEach(el => { q.propositions[el.dataset.i].correct = el.checked; });
+      };
+      const bindDel = () => document.querySelectorAll('.qcm-qe-del').forEach(b => b.onclick = () => { sync(); q.propositions.splice(Number(b.dataset.i), 1); document.getElementById('qcm-qe-wrap').innerHTML = drawProps(); bindDel(); });
+      bindDel();
+      document.getElementById('qcm-qe-add').onclick = () => { sync(); q.propositions.push({ id: `p${Date.now().toString(36)}`, texte: '', correct: false, explication_specifique: '' }); document.getElementById('qcm-qe-wrap').innerHTML = drawProps(); bindDel(); };
+      document.getElementById('qcm-qe-save').onclick = async () => {
+        sync();
+        q.chapitre = document.getElementById('qcm-qe-ch').value.trim() || 'Général';
+        q.difficulte = document.getElementById('qcm-qe-df').value;
+        q.enonce = document.getElementById('qcm-qe-en').value.trim();
+        q.explication = document.getElementById('qcm-qe-ex').value.trim();
+        q.updated_at = Utils.nowISO();
+        if (!q.enonce) return;
+        const i = State.questions.findIndex(x => x.id === q.id);
+        if (i >= 0) State.questions[i] = q; else State.questions.push(q);
+        await DB.put('questions', q); DB.notifyDirty(); Modal.close(); this.render();
+      };
+    },
+
+    renderTest() {
+      const s = TestRunner.active, it = s.items[s.currentIndex];
+      const imm = s.config.responseMode === 'immediate' && it.checked;
+      const sc = imm ? Scoring.scoreItem(it.propositions, it.selected_ids, s.config.scoring) : null;
+      const ans = s.items.filter(i => i.selected_ids.length > 0).length;
+      const pct = Math.round((ans / s.items.length) * 100);
+      const mustVerify = s.config.responseMode === 'immediate' && !it.checked;
+      const maxR = TestRunner.maxReachable();
+      const goodLetters = it.propositions.map((p, i) => p.correct ? Utils.letter(i) : null).filter(Boolean).join(', ');
+
+      return `
+        <div class="qcm-test-bar">
+          <div class="qcm-row"><strong>${Utils.esc(s.subject_name)}</strong>${!s.config.examMode && it.bank_title ? `<span class="qcm-badge qcm-badge-neutral">${Utils.esc(it.bank_title)}</span>` : ''}</div>
+          <div class="qcm-row">
+            <div class="qcm-timer" id="qcm-timer-box"><span id="qcm-timer-val">00:00</span><button type="button" class="qcm-btn qcm-btn-ghost qcm-btn-sm" id="qcm-tvis" style="color:inherit;min-height:26px;">${s.timerHidden ? 'Afficher' : 'Cacher'}</button></div>
+            <button type="button" class="qcm-btn qcm-btn-sm qcm-mobile-only" id="qcm-open-drw">${ICONS.menu} Grille</button>
+          </div>
+        </div>
+        ${TestRunner.drawerOpen ? `<div class="qcm-drawer-bg" id="qcm-drw-bg"></div>` : ''}
+        <div class="qcm-test-layout">
+          <div>
+            <div class="qcm-qcard">
+              <div class="qcm-between" style="margin-bottom:0.85rem;">
+                <div class="qcm-row">
+                  <span class="qcm-badge qcm-badge-primary">Question ${s.currentIndex + 1} / ${s.items.length}</span>
+                  ${!s.config.examMode ? `<span class="qcm-badge qcm-badge-neutral">${Utils.esc(it.chapitre)}</span><span class="qcm-badge ${DIFF_MAP[it.difficulte]?.color || 'qcm-badge-primary'}">${DIFF_MAP[it.difficulte]?.label || it.difficulte}</span>` : ''}
+                </div>
+                <button type="button" class="qcm-btn qcm-btn-sm ${it.flagged ? 'qcm-btn-warning' : ''}" id="qcm-flag">${ICONS.flag} ${it.flagged ? 'Marquée' : 'Marquer'}</button>
+              </div>
+              <div class="qcm-enonce">${Utils.fmtText(it.enonce)}</div>
+              <div class="qcm-props">
+                ${it.propositions.map((p, idx) => {
+                  const chk = it.selected_ids.includes(p.id);
+                  let cls = '', bdg = '';
+                  if (imm) {
+                    if (p.correct && chk) { cls = 'res-correct'; bdg = `<span class="qcm-badge qcm-badge-success">✓ Bien cochée</span>`; }
+                    else if (p.correct && !chk) { cls = 'res-missed'; bdg = `<span class="qcm-badge qcm-badge-warning">! Oubliée</span>`; }
+                    else if (!p.correct && chk) { cls = 'res-wrong'; bdg = `<span class="qcm-badge qcm-badge-danger">✗ Erreur</span>`; }
+                  }
+                  return `<label class="qcm-prop ${chk ? 'selected' : ''} ${it.locked ? 'locked' : ''} ${cls}">
+                    <input type="checkbox" class="js-qcm-prop" data-id="${Utils.esc(p.id)}" ${chk ? 'checked' : ''} ${it.locked ? 'disabled' : ''}>
+                    <span class="qcm-prop-letter">${Utils.letter(idx)}.</span>
+                    <div style="flex:1;"><div>${Utils.fmtText(p.texte)} ${bdg}</div>${imm && p.explication_specifique ? `<div class="qcm-muted" style="margin-top:0.25rem;"><em>${Utils.fmtText(p.explication_specifique)}</em></div>` : ''}</div>
+                  </label>`;
+                }).join('')}
+              </div>
+              ${imm ? `<div class="qcm-card" style="margin:1rem 0 0;background:var(--qcm-surface);">
+                <div class="qcm-between" style="margin-bottom:0.4rem;"><strong>Correction : ${sc.points} / ${sc.maxPoints} pt</strong><span class="qcm-badge ${sc.status === 'perfect' ? 'qcm-badge-success' : sc.status === 'partial' ? 'qcm-badge-warning' : 'qcm-badge-danger'}">${sc.status === 'perfect' ? 'Parfait' : sc.status === 'partial' ? 'Partiel' : 'Erreur'}</span></div>
+                <p><strong>Réponse(s) attendue(s) : ${goodLetters || 'Aucune'}</strong></p>
+                ${it.explication ? `<p>${Utils.fmtText(it.explication)}</p>` : ''}
+                ${it.reference ? `<p class="qcm-muted" style="margin:0;">Référence : ${Utils.esc(it.reference)}</p>` : ''}
+              </div>` : ''}
+            </div>
+            <div class="qcm-between" style="margin-top:0.9rem;">
+              <div class="qcm-row">
+                <button type="button" class="qcm-btn" id="qcm-prev" ${s.currentIndex === 0 ? 'disabled' : ''}>← Précédent</button>
+                <button type="button" class="qcm-btn" id="qcm-clr" ${it.locked ? 'disabled' : ''}>Effacer</button>
+              </div>
+              <div class="qcm-row">
+                ${mustVerify ? `<button type="button" class="qcm-btn qcm-btn-success" id="qcm-verif">${ICONS.check} Corriger</button>` : ''}
+                ${s.currentIndex < s.items.length - 1
+                  ? `<button type="button" class="qcm-btn qcm-btn-primary" id="qcm-next" ${mustVerify ? 'disabled' : ''}>Suivant →</button>`
+                  : `<button type="button" class="qcm-btn qcm-btn-primary" id="qcm-fin-b" ${mustVerify ? 'disabled' : ''}>Terminer…</button>`}
+              </div>
+            </div>
+          </div>
+          <aside class="qcm-sidebar ${TestRunner.drawerOpen ? 'open' : ''}">
+            <div class="qcm-between"><h3>Navigation</h3>${TestRunner.drawerOpen ? `<button type="button" class="qcm-btn qcm-btn-ghost qcm-btn-sm" id="qcm-cls-drw">${ICONS.close}</button>` : ''}</div>
+            <div class="qcm-muted" style="margin-bottom:0.35rem;">Progression : ${ans}/${s.items.length} (${pct}%)</div>
+            <div class="qcm-track"><div class="qcm-fill" style="width:${pct}%"></div></div>
+            <div class="qcm-nav-grid">${s.items.map((x, i) => {
+              let c = x.selected_ids.length ? 'answered' : '';
+              if (s.config.responseMode === 'immediate' && x.checked) {
+                const st = Scoring.scoreItem(x.propositions, x.selected_ids, s.config.scoring).status;
+                c = st === 'perfect' ? 'st-perfect' : st === 'partial' ? 'st-partial' : 'st-wrong';
+              }
+              return `<button type="button" class="qcm-qnav ${c} ${i === s.currentIndex ? 'current' : ''} ${x.flagged ? 'flagged' : ''}" data-goto="${i}" ${s.config.responseMode === 'immediate' && i > maxR ? 'disabled' : ''}>${i + 1}</button>`;
+            }).join('')}</div>
+            <button type="button" class="qcm-btn qcm-btn-primary" id="qcm-fin-s" style="width:100%;">Terminer le test…</button>
+          </aside>
+        </div>`;
+    },
+
+    bindTest() {
+      const r = Host.rootEl;
+      r.querySelector('#qcm-tvis')?.addEventListener('click', () => { TestRunner.active.timerHidden = !TestRunner.active.timerHidden; this.render(); });
+      r.querySelector('#qcm-open-drw')?.addEventListener('click', () => { TestRunner.drawerOpen = true; this.render(); });
+      r.querySelector('#qcm-cls-drw')?.addEventListener('click', () => { TestRunner.drawerOpen = false; this.render(); });
+      r.querySelector('#qcm-drw-bg')?.addEventListener('click', () => { TestRunner.drawerOpen = false; this.render(); });
+      r.querySelectorAll('.js-qcm-prop').forEach(cb => cb.addEventListener('change', () => TestRunner.toggleProp(cb.dataset.id)));
+      r.querySelector('#qcm-flag')?.addEventListener('click', () => TestRunner.toggleFlag());
+      r.querySelector('#qcm-clr')?.addEventListener('click', () => TestRunner.clearSel());
+      r.querySelector('#qcm-verif')?.addEventListener('click', () => TestRunner.verifyImmediate());
+      r.querySelector('#qcm-prev')?.addEventListener('click', () => TestRunner.goTo(TestRunner.active.currentIndex - 1));
+      r.querySelector('#qcm-next')?.addEventListener('click', () => TestRunner.goTo(TestRunner.active.currentIndex + 1));
+      r.querySelector('#qcm-fin-s')?.addEventListener('click', () => TestRunner.promptFinish());
+      r.querySelector('#qcm-fin-b')?.addEventListener('click', () => TestRunner.promptFinish());
+      r.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => TestRunner.goTo(Number(b.dataset.goto))));
+    },
+
+    renderResults() {
+      const att = this.currentAttempt; if (!att) { this.tab = 'setup'; return this.renderSetup(); }
+      const cfg = this.resultScoring, sc = Scoring.scoreAttempt(att.items, cfg);
+      const grp = fn => { const m = {}; att.items.forEach((it, i) => { const k = fn(it); m[k] = m[k] || { ok: 0, tot: 0 }; m[k].tot++; if (sc.perItem[i].status === 'perfect') m[k].ok++; }); return Object.entries(m); };
+      const bars = ent => ent.map(([k, v]) => { const p = Math.round(v.ok / v.tot * 100); return `<div style="margin-bottom:0.5rem;"><div class="qcm-between qcm-sm"><span>${Utils.esc(k)}</span><strong>${v.ok}/${v.tot} (${p}%)</strong></div><div class="qcm-track"><div class="qcm-fill ${p >= 75 ? 'good' : p >= 45 ? 'mid' : 'bad'}" style="width:${p}%"></div></div></div>`; }).join('');
+      return `
+        <div class="qcm-card">
+          <div class="qcm-between" style="margin-bottom:0.9rem;">
+            <div><h2>Résultats — ${Utils.esc(att.subject_name)}</h2><div class="qcm-muted">${Utils.fmtDate(att.date)} • ${Utils.clock(att.duration_sec || 0)}</div></div>
+            <div class="qcm-row">
+              <button type="button" class="qcm-btn qcm-btn-warning" id="qcm-redo">Refaire erreurs (${sc.partial + sc.wrong + sc.unanswered})</button>
+              <button type="button" class="qcm-btn qcm-btn-primary" id="qcm-new">Nouvelle session</button>
+            </div>
+          </div>
+          <div style="background:var(--qcm-surface-alt);padding:0.75rem;border-radius:var(--qcm-r-sm);border:1px solid var(--qcm-border);margin-bottom:0.9rem;">
+            <div class="qcm-row"><span class="qcm-label" style="margin:0;">Recalculer avec un autre barème :</span><select id="qcm-res-sc" style="width:auto;min-width:240px;">${Object.entries(Scoring.LABELS).map(([k, v]) => `<option value="${k}" ${cfg.mode === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+          </div>
+          <div class="qcm-grid-4">
+            <div class="qcm-stat"><div class="qcm-stat-val">${sc.note20.toFixed(2)} / 20</div><div class="qcm-stat-lbl">Brut : ${sc.raw}/${sc.max}</div></div>
+            <div class="qcm-stat"><div class="qcm-stat-val" style="color:var(--qcm-success-border)">${sc.perfect}</div><div class="qcm-stat-lbl">Parfaites</div></div>
+            <div class="qcm-stat"><div class="qcm-stat-val" style="color:var(--qcm-warning-border)">${sc.partial}</div><div class="qcm-stat-lbl">Partielles</div></div>
+            <div class="qcm-stat"><div class="qcm-stat-val" style="color:var(--qcm-danger-border)">${sc.wrong + sc.unanswered}</div><div class="qcm-stat-lbl">Fausses / Non rép.</div></div>
+          </div>
+        </div>
+        <div class="qcm-card">
+          <div class="qcm-between">
+            <div><h3>Rapport pédagogique Gemini (.md)</h3><label class="qcm-check" style="padding-left:0;"><input type="checkbox" id="qcm-gem-err" ${this.geminiOnlyErrors ? 'checked' : ''}> Uniquement les erreurs &amp; partielles</label></div>
+            <div class="qcm-row"><button type="button" class="qcm-btn qcm-btn-sm" id="qcm-gem-cp">${ICONS.copy} Copier</button><button type="button" class="qcm-btn qcm-btn-primary qcm-btn-sm" id="qcm-gem-dl">${ICONS.download} Télécharger .md</button></div>
+          </div>
+        </div>
+        <div class="qcm-grid-2"><div class="qcm-card"><h3>Par chapitre</h3>${bars(grp(i => i.chapitre || 'Général'))}</div><div class="qcm-card"><h3>Par difficulté</h3>${bars(grp(i => DIFF_MAP[i.difficulte]?.label || i.difficulte))}</div></div>
+        <div class="qcm-card">
+          <div class="qcm-card-header">
+            <h3>Corrigé détaillé</h3>
+            <div class="qcm-row">
+              <button type="button" class="qcm-btn qcm-btn-sm ${this.resultFilter === 'all' ? 'qcm-btn-primary' : ''} js-qcm-rf" data-f="all">Toutes</button>
+              <button type="button" class="qcm-btn qcm-btn-sm ${this.resultFilter === 'errors' ? 'qcm-btn-primary' : ''} js-qcm-rf" data-f="errors">Erreurs</button>
+              <button type="button" class="qcm-btn qcm-btn-sm ${this.resultFilter === 'flagged' ? 'qcm-btn-primary' : ''} js-qcm-rf" data-f="flagged">Marquées</button>
+            </div>
+          </div>
+          ${att.items.map((it, idx) => {
+            const r = sc.perItem[idx];
+            if (this.resultFilter === 'errors' && r.status === 'perfect') return '';
+            if (this.resultFilter === 'flagged' && !it.flagged) return '';
+            const sel = new Set(it.selected_ids || []);
+            return `<div class="qcm-qcard" style="margin-bottom:0.85rem;">
+              <div class="qcm-between" style="margin-bottom:0.5rem;"><div class="qcm-row"><span class="qcm-badge qcm-badge-primary">Q${idx + 1}</span><span class="qcm-badge qcm-badge-neutral">${Utils.esc(it.chapitre)}</span></div><span class="qcm-badge ${r.status === 'perfect' ? 'qcm-badge-success' : r.status === 'partial' ? 'qcm-badge-warning' : 'qcm-badge-danger'}">${r.points}/${r.maxPoints} pt</span></div>
+              <div class="qcm-enonce">${Utils.fmtText(it.enonce)}</div>
+              <div class="qcm-props" style="margin-bottom:0.7rem;">${it.propositions.map((p, i) => {
+                const chk = sel.has(p.id);
+                const cls = p.correct && chk ? 'res-correct' : p.correct && !chk ? 'res-missed' : !p.correct && chk ? 'res-wrong' : '';
+                return `<div class="qcm-prop locked ${cls}"><span class="qcm-prop-letter">${Utils.letter(i)}.</span><div>${Utils.fmtText(p.texte)}</div></div>`;
+              }).join('')}</div>
+              ${it.explication ? `<div class="qcm-muted">${Utils.fmtText(it.explication)}</div>` : ''}
+            </div>`;
+          }).join('')}
+        </div>`;
+    },
+
+    bindResults() {
+      const r = Host.rootEl, att = this.currentAttempt, cfg = this.resultScoring;
+      r.querySelector('#qcm-res-sc')?.addEventListener('change', e => { cfg.mode = e.target.value; this.render(); });
+      r.querySelectorAll('.js-qcm-rf').forEach(b => b.addEventListener('click', () => { this.resultFilter = b.dataset.f; this.render(); }));
+      r.querySelector('#qcm-gem-err')?.addEventListener('change', e => { this.geminiOnlyErrors = e.target.checked; });
+      r.querySelector('#qcm-gem-cp')?.addEventListener('click', () => { Utils.copy(GeminiReport.generate(att, cfg, this.geminiOnlyErrors)); Utils.toast('Rapport copié !', 'success'); });
+      r.querySelector('#qcm-gem-dl')?.addEventListener('click', () => Utils.download(`rapport-gemini-${att.date.slice(0, 10)}.md`, GeminiReport.generate(att, cfg, this.geminiOnlyErrors), 'text/markdown'));
+      r.querySelector('#qcm-new')?.addEventListener('click', () => { this.tab = 'setup'; this.render(); });
+      r.querySelector('#qcm-redo')?.addEventListener('click', () => {
+        const sc = Scoring.scoreAttempt(att.items, cfg);
+        const ids = new Set(att.items.filter((_, i) => sc.perItem[i].status !== 'perfect').map(x => x.question_id));
+        const qs = DB.activeQuestions().filter(q => ids.has(q.id));
+        if (!qs.length) { Utils.toast('Aucune erreur à refaire !', 'success'); return; }
+        TestRunner.start(qs, { ...this.setup, subjectName: `${att.subject_name} (Erreurs)`, scoring: JSON.parse(JSON.stringify(cfg)) });
+      });
+    },
+
+    renderStats() {
+      const banks = DB.activeBanks(), now = Date.now();
+      const cut = this.statsPeriod === '7d' ? now - 7 * 864e5 : this.statsPeriod === '30d' ? now - 30 * 864e5 : 0;
+      const atts = State.attempts.filter(a => {
+        if (cut && new Date(a.date).getTime() < cut) return false;
+        if (this.statsBank !== 'ALL' && !(a.bank_ids || []).includes(this.statsBank)) return false;
+        return true;
+      });
+      const avg = atts.length ? (atts.reduce((s, a) => s + (a.note20 || 0), 0) / atts.length).toFixed(2) : '—';
+      const activeQs = DB.activeQuestions();
+      let unseen = 0, progress = 0, mastered = 0, hard = 0, totSeen = 0, totOk = 0;
+      activeQs.forEach(q => {
+        const r = DB.getStat(q.id);
+        totSeen += r.seen || 0; totOk += r.successes || 0;
+        if (!r.seen) unseen++;
+        else if (r.successes / r.seen >= 0.8) mastered++;
+        else progress++;
+        if (r.seen >= 2 && r.errors / r.seen >= 0.5) hard++;
+      });
+      const rate = totSeen ? Math.round((totOk / totSeen) * 100) + '%' : '—';
+      const hardest = activeQs.map(q => ({ q, r: DB.getStat(q.id) })).filter(x => x.r.errors > 0).sort((a, b) => b.r.errors - a.r.errors).slice(0, 8);
+      const chrono = atts.slice().reverse();
+      let svg = `<p class="qcm-muted">Effectuez une session pour afficher la courbe.</p>`;
+      if (chrono.length) {
+        const W = 600, H = 190, p = 32;
+        const pts = chrono.map((a, i) => ({ x: chrono.length === 1 ? W / 2 : p + i / (chrono.length - 1) * (W - p * 2), y: H - p - (a.note20 || 0) / 20 * (H - p * 2), a }));
+        svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;max-height:220px;">
+          ${[0, 5, 10, 15, 20].map(v => { const y = H - p - v / 20 * (H - p * 2); return `<line x1="${p}" y1="${y}" x2="${W - p}" y2="${y}" stroke="var(--qcm-border)" stroke-dasharray="3,3"/><text x="${p - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--qcm-text-muted)">${v}</text>`; }).join('')}
+          ${pts.length > 1 ? `<polyline fill="none" stroke="var(--qcm-primary)" stroke-width="2.5" points="${pts.map(x => `${x.x.toFixed(1)},${x.y.toFixed(1)}`).join(' ')}"/>` : ''}
+          ${pts.map(x => `<circle cx="${x.x}" cy="${x.y}" r="4.5" fill="var(--qcm-primary)"><title>${Utils.esc(x.a.subject_name)} — ${x.a.note20}/20</title></circle>`).join('')}
+        </svg>`;
+      }
+      return `
+        <div class="qcm-card"><div class="qcm-row">
+          <select id="qcm-st-bk" style="width:auto;min-width:190px;"><option value="ALL">Toutes les banques</option>${banks.map(b => `<option value="${Utils.esc(b.id)}" ${this.statsBank === b.id ? 'selected' : ''}>${Utils.esc(b.titre)}</option>`).join('')}</select>
+          <select id="qcm-st-per" style="width:auto;"><option value="all" ${this.statsPeriod === 'all' ? 'selected' : ''}>Toute la période</option><option value="30d" ${this.statsPeriod === '30d' ? 'selected' : ''}>30 jours</option><option value="7d" ${this.statsPeriod === '7d' ? 'selected' : ''}>7 jours</option></select>
+        </div></div>
+        <div class="qcm-grid-4" style="margin-bottom:1.1rem;">
+          <div class="qcm-stat"><div class="qcm-stat-val">${atts.length}</div><div class="qcm-stat-lbl">Sessions</div></div>
+          <div class="qcm-stat"><div class="qcm-stat-val">${avg} / 20</div><div class="qcm-stat-lbl">Moyenne</div></div>
+          <div class="qcm-stat"><div class="qcm-stat-val">${atts.reduce((s, a) => s + (a.items?.length || 0), 0)}</div><div class="qcm-stat-lbl">Questions traitées</div></div>
+          <div class="qcm-stat"><div class="qcm-stat-val" style="color:var(--qcm-success-border)">${rate}</div><div class="qcm-stat-lbl">Taux de réussite</div></div>
+        </div>
+        <div class="qcm-grid-2">
+          <div class="qcm-card"><h3>Évolution des notes (/20)</h3>${svg}</div>
+          <div class="qcm-card"><h3>Couverture de la banque</h3>
+            <div class="qcm-grid-2">
+              <div class="qcm-stat"><div class="qcm-stat-val">${unseen}</div><div class="qcm-stat-lbl">Jamais vues</div></div>
+              <div class="qcm-stat"><div class="qcm-stat-val" style="color:var(--qcm-warning-border)">${progress}</div><div class="qcm-stat-lbl">En cours</div></div>
+              <div class="qcm-stat"><div class="qcm-stat-val" style="color:var(--qcm-success-border)">${mastered}</div><div class="qcm-stat-lbl">Maîtrisées (≥80%)</div></div>
+              <div class="qcm-stat"><div class="qcm-stat-val" style="color:var(--qcm-danger-border)">${hard}</div><div class="qcm-stat-lbl">Erreurs fréquentes</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="qcm-card">
+          <div class="qcm-card-header"><h3>Questions les plus difficiles</h3>${hardest.length ? `<button type="button" class="qcm-btn qcm-btn-warning qcm-btn-sm" id="qcm-train-hard">S'entraîner (${hardest.length})</button>` : ''}</div>
+          ${hardest.map(x => `<div class="qcm-between" style="padding:0.55rem;border:1px solid var(--qcm-border);border-radius:var(--qcm-r-sm);margin-bottom:0.45rem;"><span>${Utils.esc(x.q.enonce.slice(0, 110))}…</span><span class="qcm-badge qcm-badge-danger">${x.r.errors} err. / ${x.r.seen}</span></div>`).join('') || `<p class="qcm-muted">Aucune erreur récurrente.</p>`}
+        </div>
+        <div class="qcm-card"><h3>Historique (${atts.length})</h3><div class="qcm-table-wrap"><table>
+          <thead><tr><th>Date</th><th>Matière</th><th>Q</th><th>Note</th><th>Actions</th></tr></thead>
+          <tbody>${atts.map(a => `<tr><td>${Utils.fmtDate(a.date)}</td><td><strong>${Utils.esc(a.subject_name)}</strong></td><td>${a.items?.length || 0}</td><td><strong>${(a.note20 || 0).toFixed(2)}/20</strong></td><td class="qcm-row"><button type="button" class="qcm-btn qcm-btn-primary qcm-btn-sm js-qcm-open-a" data-id="${Utils.esc(a.id)}">Corrigé</button><button type="button" class="qcm-btn qcm-btn-danger qcm-btn-sm js-qcm-del-a" data-id="${Utils.esc(a.id)}">${ICONS.trash}</button></td></tr>`).join('') || `<tr><td colspan="5" class="qcm-muted">Aucune session.</td></tr>`}</tbody>
+        </table></div></div>`;
+    },
+
+    bindStats() {
+      const r = Host.rootEl;
+      r.querySelector('#qcm-st-bk')?.addEventListener('change', e => { this.statsBank = e.target.value; this.render(); });
+      r.querySelector('#qcm-st-per')?.addEventListener('change', e => { this.statsPeriod = e.target.value; this.render(); });
+      r.querySelectorAll('.js-qcm-open-a').forEach(b => b.addEventListener('click', () => { const a = State.attempts.find(x => x.id === b.dataset.id); if (a) this.openResults(a); }));
+      r.querySelectorAll('.js-qcm-del-a').forEach(b => b.addEventListener('click', async () => { State.attempts = State.attempts.filter(x => x.id !== b.dataset.id); await DB.persistAll(); DB.notifyDirty(); this.render(); }));
+      r.querySelector('#qcm-train-hard')?.addEventListener('click', () => {
+        const qs = DB.activeQuestions().map(q => ({ q, r: DB.getStat(q.id) })).filter(x => x.r.errors > 0).sort((a, b) => b.r.errors - a.r.errors).slice(0, 15).map(x => x.q);
+        if (qs.length) TestRunner.start(qs, { ...this.setup, subjectName: 'Questions difficiles', scoring: JSON.parse(JSON.stringify(this.setup.scoring)) });
+      });
+    },
+
+    renderBackup() {
+      return `
+        <div class="qcm-card">
+          <div class="qcm-card-header"><h3>Sauvegarde locale du module QCM (.json)</h3></div>
+          <p class="qcm-muted">La synchronisation cloud est gérée par l'application centrale. Vous pouvez toutefois exporter ou importer manuellement les données de ce module au format JSON.</p>
+          <div class="qcm-row">
+            <button type="button" class="qcm-btn qcm-btn-primary" id="qcm-exp-all">${ICONS.download} Exporter tout (.json)</button>
+            <label class="qcm-btn" style="margin:0;">${ICONS.upload} Importer sauvegarde (.json)<input type="file" id="qcm-imp-all" accept=".json,application/json" class="qcm-hidden"></label>
+            <button type="button" class="qcm-btn qcm-btn-danger" id="qcm-rst-all">${ICONS.trash} Vider le module QCM</button>
+          </div>
+        </div>`;
+    },
+
+    bindBackup() {
+      const r = Host.rootEl;
+      r.querySelector('#qcm-exp-all')?.addEventListener('click', () => Utils.download(`qcm-backup-${Utils.nowISO().slice(0, 10)}.json`, JSON.stringify({ ...DB.exportPayload(), exported_at: Utils.nowISO() }, null, 2)));
+      r.querySelector('#qcm-imp-all')?.addEventListener('change', async e => {
+        const f = e.target.files?.[0]; if (!f) return;
+        try {
+          const parsed = JSON.parse(await f.text());
+          await QCMModule.loadPayload(parsed, { merge: true });
+          Utils.toast('Sauvegarde fusionnée avec succès !', 'success');
+        } catch (err) { Utils.toast(`Erreur : ${err.message}`, 'error'); }
+      });
+      r.querySelector('#qcm-rst-all')?.addEventListener('click', () => {
+        Modal.open('Réinitialiser le module QCM ?', '<p>Toutes les banques et tentatives QCM locales seront effacées.</p>', `<button type="button" class="qcm-btn" data-qcm-close>Annuler</button><button type="button" class="qcm-btn qcm-btn-danger" id="qcm-cf-rst">Tout effacer</button>`);
+        document.getElementById('qcm-cf-rst').onclick = async () => {
+          State.folders = []; State.subjects = []; State.banks = []; State.questions = []; State.attempts = []; State.qstats = {};
+          State.local_meta = { ...DEFAULT_META, demo_seeded: true };
+          await DB.persistAll(); DB.notifyDirty(); Modal.close(); Utils.toast('Module QCM vidé.', 'info'); this.render();
+        };
+      });
+    }
+  };
+
+  function onKeyDown(e) {
+    if (!Host.mounted || !TestRunner.active) return;
+    const tag = (e.target?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    const s = TestRunner.active, it = s.items[s.currentIndex];
+    if (e.key === 'ArrowLeft') { e.preventDefault(); TestRunner.goTo(s.currentIndex - 1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); TestRunner.goTo(s.currentIndex + 1); }
+    else if (e.key === 'm' || e.key === 'M') { e.preventDefault(); TestRunner.toggleFlag(); }
+    else if (e.key >= '1' && e.key <= '9') { const i = Number(e.key) - 1; if (it.propositions[i]) { e.preventDefault(); TestRunner.toggleProp(it.propositions[i].id); } }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (s.config.responseMode === 'immediate' && !it.checked) TestRunner.verifyImmediate();
+      else if (s.currentIndex < s.items.length - 1) TestRunner.goTo(s.currentIndex + 1);
+      else if (s.config.responseMode === 'immediate' && it.checked) TestRunner.promptFinish();
+    }
+  }
+
+  const QCMModule = {
+    async mount(target, options = {}) {
+      const container = typeof target === 'string' ? document.querySelector(target) : target;
+      if (!container) throw new Error('QCMModule.mount : conteneur introuvable.');
+      injectStyles();
+      Host.options = { ...Host.options, ...options };
+      Host.container = container;
+      if (!Host.initialized) {
+        await DB.init(Host.options.dbName);
+        await DB.seedDemoIfNeeded();
+        Host.initialized = true;
+      }
+      if (options.initialTab) UI.tab = options.initialTab;
+      container.innerHTML = '';
+      const wrap = document.createElement('div');
+      wrap.className = 'qcm-mod';
+      container.appendChild(wrap);
+      Host.rootEl = wrap;
+      Host.mounted = true;
+      document.addEventListener('keydown', onKeyDown);
+      UI.render();
+      return this;
+    },
+
+    unmount() {
+      TestRunner.stopTimer();
+      document.removeEventListener('keydown', onKeyDown);
+      Modal.close();
+      if (Host.container) Host.container.innerHTML = '';
+      Host.rootEl = null;
+      Host.mounted = false;
+    },
+
+    setTab(tab) { UI.tab = tab; UI.render(); },
+    setTheme(theme) { Host.options.theme = theme; UI.render(); },
+    isTestActive() { return Boolean(TestRunner.active); },
+
+    getSummary() {
+      const atts = State.attempts;
+      return {
+        subjectsCount: DB.activeSubjects().length,
+        banksCount: DB.activeBanks().length,
+        questionsCount: DB.activeQuestions().length,
+        attemptsCount: atts.length,
+        average20: atts.length ? Number((atts.reduce((s, a) => s + (a.note20 || 0), 0) / atts.length).toFixed(2)) : null
+      };
+    },
+
+    getPayload() { return DB.exportPayload(); },
+
+    async loadPayload(remotePayload, { merge = true } = {}) {
+      if (!Host.initialized) await DB.init(Host.options.dbName);
+      const data = merge ? DB.mergePayloads(DB.exportPayload(), remotePayload) : remotePayload;
+      State.folders = data.folders || [];
+      State.subjects = data.subjects || [];
+      State.banks = data.banks || [];
+      State.questions = data.questions || [];
+      State.attempts = data.attempts || [];
+      State.qstats = data.qstats || {};
+      State.prefs = { ...DEFAULT_PREFS, ...(data.prefs || {}) };
+      await DB.persistAll();
+      if (Host.mounted) UI.render();
+      return DB.exportPayload();
+    }
+  };
+
+  global.QCMModule = QCMModule;
+})(window);
