@@ -70,7 +70,6 @@
       overflow-x: hidden;
     }
 
-    /* Fond Dark Aurora avec halos lumineux diffus et sobres */
     .aurora-bg {
       position: fixed;
       inset: 0;
@@ -82,7 +81,6 @@
       pointer-events: none;
     }
 
-    /* Carte et panneau Glassmorphic */
     .glass-panel {
       background: var(--glass-bg);
       backdrop-filter: blur(18px);
@@ -111,7 +109,6 @@
         0 16px 36px -12px rgba(14, 165, 233, 0.15);
     }
 
-    /* Bouton primaire dégradé nordique */
     .btn-primary {
       background: linear-gradient(135deg, #3B82F6 0%, #06B6D4 100%);
       color: #FFFFFF;
@@ -126,7 +123,6 @@
       transform: scale(0.985);
     }
 
-    /* Champs de saisie sombres */
     .glass-input {
       background: rgba(7, 13, 25, 0.65);
       border: 1px solid rgba(148, 163, 184, 0.18);
@@ -142,7 +138,6 @@
       color: #64748B;
     }
 
-    /* Élément actif de la sidebar */
     .nav-item-active {
       background: linear-gradient(90deg, rgba(56, 189, 248, 0.16) 0%, rgba(59, 130, 246, 0.06) 100%);
       border: 1px solid rgba(56, 189, 248, 0.26);
@@ -150,7 +145,6 @@
       box-shadow: inset 2px 0 0 #38BDF8;
     }
 
-    /* Transitions douces */
     .fade-in {
       animation: fadeIn 0.24s ease-out forwards;
     }
@@ -159,7 +153,6 @@
       to { opacity: 1; transform: translateY(0); }
     }
 
-    /* Scrollbar discrète */
     ::-webkit-scrollbar {
       width: 6px;
       height: 6px;
@@ -186,20 +179,17 @@
   <!-- ===================================================================== -->
   <section id="auth-screen" class="min-h-screen w-full flex flex-col items-center justify-center p-4 sm:p-6">
     <div class="w-full max-w-md fade-in">
-      <!-- En-tête Logo -->
       <div class="text-center mb-7">
         <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl btn-primary mb-4">
           <i data-lucide="layers" class="w-6 h-6 text-white"></i>
         </div>
         <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">Centralstud</h1>
         <p class="text-sm text-slate-400 mt-1.5">
-          Espace d'études modulaire • Local-First &amp; Sync Cloud
+          Espace d'études modulaire • Local-First & Sync Cloud
         </p>
       </div>
 
-      <!-- Carte principale Glassmorphic -->
       <div class="glass-panel rounded-2xl p-6 sm:p-7">
-        <!-- Badge d'état Supabase -->
         <div class="flex items-center justify-between gap-2 mb-5 pb-4 border-b border-slate-700/40">
           <div id="auth-supabase-badge" class="inline-flex items-center gap-2 text-xs font-medium px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
             <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
@@ -215,7 +205,6 @@
           </button>
         </div>
 
-        <!-- Panneau dépliable : Configuration Supabase (sauvegardé dans localStorage) -->
         <div id="auth-supabase-config-panel" class="hidden mb-5 p-4 rounded-xl bg-slate-950/60 border border-slate-700/50 space-y-3">
           <div class="flex items-center justify-between">
             <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Configuration Cloud</span>
@@ -257,7 +246,6 @@
           </div>
         </div>
 
-        <!-- Onglets Connexion / Créer un compte -->
         <div class="grid grid-cols-2 p-1 rounded-xl bg-slate-950/55 border border-slate-800/80 mb-5">
           <button
             type="button"
@@ -275,10 +263,8 @@
           </button>
         </div>
 
-        <!-- Zone de feedback (Erreurs / Succès) -->
         <div id="auth-feedback" class="hidden mb-4 p-3 rounded-xl text-xs leading-relaxed border"></div>
 
-        <!-- Formulaire Email + Mot de passe -->
         <form id="auth-form" class="space-y-4">
           <div>
             <label for="auth-email" class="block text-xs font-medium text-slate-300 mb-1.5">Adresse e-mail</label>
@@ -321,7 +307,6 @@
           </button>
         </form>
 
-        <!-- Séparateur -->
         <div class="relative my-5">
           <div class="absolute inset-0 flex items-center">
             <div class="w-full border-t border-slate-700/50"></div>
@@ -331,7 +316,6 @@
           </div>
         </div>
 
-        <!-- Bouton Mode Local-First (entrée immédiate sans compte) -->
         <button
           type="button"
           id="enter-local-btn"
@@ -342,7 +326,6 @@
         </button>
       </div>
 
-      <!-- Note discrète en pied de page -->
       <p class="text-center text-xs text-slate-500 mt-5">
         Architecture évolutive • Vos données locales restent sur votre appareil.
       </p>
@@ -353,18 +336,16 @@
   <!-- ÉTAT 2 : INTERFACE PRINCIPALE MODULAIRE (COQUILLE CENTRALSTUD)        -->
   <!-- ===================================================================== -->
   <div id="app-shell" class="hidden min-h-screen w-full flex">
-    <!-- Overlay mobile pour le tiroir sidebar -->
     <div
       id="mobile-sidebar-backdrop"
       class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-30 hidden lg:hidden"
     ></div>
 
-    <!-- BARRE LATÉRALE GAUCHE (Sidebar Glassmorphic) -->
+    <!-- BARRE LATÉRALE GAUCHE -->
     <aside
       id="sidebar"
       class="fixed lg:sticky top-0 left-0 z-40 h-screen w-72 glass-panel border-y-0 border-l-0 flex flex-col transition-all duration-300 -translate-x-full lg:translate-x-0 shrink-0"
     >
-      <!-- En-tête Sidebar : Logo + Bouton replier (Desktop) / Fermer (Mobile) -->
       <div class="h-16 px-4 flex items-center justify-between border-b border-slate-700/40 shrink-0">
         <div class="flex items-center gap-3 overflow-hidden">
           <div class="w-9 h-9 rounded-xl btn-primary flex items-center justify-center shrink-0">
@@ -372,11 +353,10 @@
           </div>
           <div class="sidebar-label truncate">
             <div class="text-base font-bold tracking-tight text-white leading-none">Centralstud</div>
-            <div class="font-mono text-[10px] text-sky-400/90 mt-1">v0.1 • SHELL</div>
+            <div class="font-mono text-[10px] text-sky-400/90 mt-1">v0.2 • QCM INTÉGRÉ</div>
           </div>
         </div>
 
-        <!-- Bouton replier sur Desktop -->
         <button
           type="button"
           id="desktop-collapse-btn"
@@ -386,7 +366,6 @@
           <i data-lucide="panel-left-close" class="w-4 h-4"></i>
         </button>
 
-        <!-- Bouton fermer sur Mobile -->
         <button
           type="button"
           id="mobile-close-btn"
@@ -397,9 +376,7 @@
         </button>
       </div>
 
-      <!-- Navigation principale par sections -->
       <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-        <!-- Général -->
         <div>
           <button
             type="button"
@@ -411,7 +388,6 @@
           </button>
         </div>
 
-        <!-- Section Noyau V1 -->
         <div>
           <div class="sidebar-label px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             Noyau V1
@@ -419,11 +395,22 @@
           <div class="space-y-1">
             <button
               type="button"
+              data-route="exam"
+              class="nav-link w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800/50 transition-all"
+            >
+              <span class="flex items-center gap-3 min-w-0">
+                <i data-lucide="timer" class="w-4 h-4 shrink-0 text-sky-400"></i>
+                <span class="sidebar-label truncate">QCM & Examens</span>
+              </span>
+              <span class="sidebar-label font-mono text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Actif</span>
+            </button>
+            <button
+              type="button"
               data-route="subjects"
               class="nav-link w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800/50 transition-all"
             >
               <i data-lucide="folder-tree" class="w-4 h-4 shrink-0 text-slate-400"></i>
-              <span class="sidebar-label truncate">Matières &amp; Chapitres</span>
+              <span class="sidebar-label truncate">Matières & Cours</span>
             </button>
             <button
               type="button"
@@ -433,18 +420,9 @@
               <i data-lucide="brain-circuit" class="w-4 h-4 shrink-0 text-slate-400"></i>
               <span class="sidebar-label truncate">Révision FSRS</span>
             </button>
-            <button
-              type="button"
-              data-route="exam"
-              class="nav-link w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800/50 transition-all"
-            >
-              <i data-lucide="timer" class="w-4 h-4 shrink-0 text-slate-400"></i>
-              <span class="sidebar-label truncate">Simulateur d'examen</span>
-            </button>
           </div>
         </div>
 
-        <!-- Section Avancé V2 / V3 -->
         <div>
           <div class="sidebar-label px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             Avancé V2 / V3
@@ -456,7 +434,7 @@
               class="nav-link w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800/50 transition-all"
             >
               <i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0 text-slate-400"></i>
-              <span class="sidebar-label truncate">Analytique &amp; Planning</span>
+              <span class="sidebar-label truncate">Analytique & Planning</span>
             </button>
             <button
               type="button"
@@ -477,7 +455,6 @@
           </div>
         </div>
 
-        <!-- Bas de menu : Paramètres & Cloud -->
         <div class="pt-2 border-t border-slate-700/40">
           <button
             type="button"
@@ -485,12 +462,11 @@
             class="nav-link w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800/50 transition-all"
           >
             <i data-lucide="sliders-horizontal" class="w-4 h-4 shrink-0 text-slate-400"></i>
-            <span class="sidebar-label truncate">Paramètres &amp; Cloud</span>
+            <span class="sidebar-label truncate">Paramètres & Cloud</span>
           </button>
         </div>
       </nav>
 
-      <!-- Pied de Sidebar : Profil utilisateur & Connexion/Déconnexion -->
       <div class="p-3 border-t border-slate-700/40 shrink-0">
         <div class="flex items-center justify-between gap-2.5 p-2 rounded-xl bg-slate-900/50 border border-slate-800/80">
           <div class="flex items-center gap-2.5 min-w-0">
@@ -518,12 +494,10 @@
       </div>
     </aside>
 
-    <!-- COLONNE PRINCIPALE (Topbar + Contenu central) -->
+    <!-- COLONNE PRINCIPALE -->
     <div class="flex-1 flex flex-col min-w-0">
-      <!-- BARRE SUPÉRIEURE COMPACTE (Topbar Glassmorphic) -->
       <header class="sticky top-0 z-20 h-16 glass-panel border-t-0 border-x-0 px-4 sm:px-6 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
-          <!-- Hamburger mobile -->
           <button
             type="button"
             id="mobile-menu-btn"
@@ -539,7 +513,6 @@
         </div>
 
         <div class="flex items-center gap-2.5 sm:gap-3">
-          <!-- Bouton Palette de commandes (Ctrl+K) -->
           <button
             type="button"
             id="open-cmd-btn"
@@ -550,12 +523,11 @@
             <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">Ctrl+K</kbd>
           </button>
 
-          <!-- Badge de statut de synchronisation cliquable -->
           <button
             type="button"
             id="topbar-sync-badge"
             class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all"
-            title="Voir les paramètres Cloud & Supabase"
+            title="Synchroniser / Paramètres Cloud"
           >
             <span id="topbar-sync-dot" class="w-2 h-2 rounded-full"></span>
             <span id="topbar-sync-text" class="hidden sm:inline">Mode Local</span>
@@ -563,16 +535,13 @@
         </div>
       </header>
 
-      <!-- ZONE DE CONTENU CENTRAL -->
       <main id="main-content" class="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto">
-        <!-- Les vues sont injectées / affichées ici par le routeur -->
+        <!-- Les vues et modules montés s'affichent ici -->
       </main>
     </div>
   </div>
 
-  <!-- ===================================================================== -->
-  <!-- MODALE PALETTE DE COMMANDES (Ctrl + K / Cmd + K)                      -->
-  <!-- ===================================================================== -->
+  <!-- MODALE PALETTE DE COMMANDES (Ctrl + K) -->
   <div
     id="cmd-modal"
     class="fixed inset-0 z-50 hidden items-start justify-center pt-[12vh] px-4 bg-slate-950/75 backdrop-blur-sm"
@@ -580,7 +549,6 @@
     aria-modal="true"
   >
     <div class="w-full max-w-lg glass-panel rounded-2xl overflow-hidden shadow-2xl border border-slate-700/60 fade-in">
-      <!-- Champ de recherche -->
       <div class="flex items-center gap-3 px-4 py-3.5 border-b border-slate-700/50">
         <i data-lucide="search" class="w-4 h-4 text-sky-400 shrink-0"></i>
         <input
@@ -591,25 +559,23 @@
         />
         <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">ESC</kbd>
       </div>
-      <!-- Liste des résultats -->
       <div id="cmd-list" class="max-h-72 overflow-y-auto p-2 space-y-1"></div>
     </div>
   </div>
 
-  <!-- ===================================================================== -->
-  <!-- TOAST DE NOTIFICATION DISCRET (Remplace alert())                      -->
-  <!-- ===================================================================== -->
+  <!-- TOAST DE NOTIFICATION -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- ===================================================================== -->
-  <!-- LOGIQUE APPLICATIVE : SUPABASE, ROUTEUR MODULAIRE & PALETTE CTRL+K    -->
-  <!-- ===================================================================== -->
+  <!-- CHARGEMENT DU MODULE QCM AUTONOME (placé dans le même dossier que index.html) -->
+  <script src="./qcm-module.js"></script>
+
+  <!-- LOGIQUE APPLICATIVE CENTRALSTUD -->
   <script>
     /* =====================================================================
-     * 1. CONFIGURATION SUPABASE (Éditable ici OU directement dans l'UI)
+     * 1. CONFIGURATION SUPABASE CENTRALE (Aucune clé codée en dur)
      * ===================================================================== */
-    const DEFAULT_SUPABASE_URL = "";       // Ex: "https://votre-projet.supabase.co"
-    const DEFAULT_SUPABASE_ANON_KEY = "";  // Ex: "eyJhbGciOiJIUzI1NiIsInR5cCI6..."
+    const DEFAULT_SUPABASE_URL = "";
+    const DEFAULT_SUPABASE_ANON_KEY = "";
 
     const STORAGE_KEYS = {
       SUPABASE_URL: 'centralstud_supabase_url',
@@ -617,6 +583,8 @@
       LOCAL_MODE: 'centralstud_local_mode',
       LAST_ROUTE: 'centralstud_last_route'
     };
+
+    const CLOUD_TABLE = 'centralstud_sync';
 
     /* =====================================================================
      * 2. REGISTRE DES MODULES (Architecture évolutive V1 -> V2 -> V3)
@@ -629,12 +597,21 @@
         layer: 'CORE',
         status: 'Actif',
         icon: 'layout-dashboard',
-        description: "Tableau de bord général, état de synchronisation et accès rapide à l'architecture des modules."
+        description: "Tableau de bord général, état de synchronisation et accès rapide aux modules."
+      },
+      {
+        id: 'exam',
+        title: 'QCM & Examens',
+        shortTitle: 'QCM & Examens',
+        layer: 'V1',
+        status: 'Actif',
+        icon: 'timer',
+        description: "Banques QCM par subdivisions/matières, import JSON, 5 barèmes de notation, chronomètres, statistiques et rapport Gemini (.md)."
       },
       {
         id: 'subjects',
-        title: 'Matières & Chapitres',
-        shortTitle: 'Matières & Chapitres',
+        title: 'Matières & Cours',
+        shortTitle: 'Matières & Cours',
         layer: 'V1',
         status: 'À développer',
         icon: 'folder-tree',
@@ -647,16 +624,7 @@
         layer: 'V1',
         status: 'À développer',
         icon: 'brain-circuit',
-        description: "Moteur de répétition espacée FSRS, flashcards recto/verso, QCM, score de confiance métacognitif et carnet d'erreurs."
-      },
-      {
-        id: 'exam',
-        title: "Simulateur d'examen",
-        shortTitle: "Simulateur d'examen",
-        layer: 'V1',
-        status: 'À développer',
-        icon: 'timer',
-        description: "Mode partiel en conditions réelles : chrono non pausable, barème personnalisable (+1 / -0,25) et rapport détaillé."
+        description: "Moteur de répétition espacée FSRS dédié aux flashcards recto/verso et au score de confiance métacognitif."
       },
       {
         id: 'analytics',
@@ -692,7 +660,7 @@
         layer: 'CORE',
         status: 'Actif',
         icon: 'sliders-horizontal',
-        description: "Configuration de Supabase, gestion du compte utilisateur et inspection du stockage Local-First."
+        description: "Configuration de Supabase, synchronisation cloud centrale et gestion du stockage Local-First."
       }
     ];
 
@@ -701,15 +669,18 @@
      * ===================================================================== */
     const state = {
       supabaseClient: null,
-      user: null,             // Objet user Supabase si connecté
-      isLocalMode: false,     // True si l'utilisateur a choisi "Continuer en mode Local-First"
-      authTab: 'login',       // 'login' | 'signup'
+      user: null,
+      isLocalMode: false,
+      authTab: 'login',
       currentRoute: 'overview',
-      sidebarCollapsed: false
+      sidebarCollapsed: false,
+      syncTimer: null,
+      isSyncing: false,
+      lastSyncAt: null
     };
 
     /* =====================================================================
-     * 4. UTILITAIRES (Toast, Supabase Client, Stockage local)
+     * 4. UTILITAIRES & SYNCHRONISATION CLOUD CENTRALE (SUPABASE)
      * ===================================================================== */
     function showToast(message, type = 'info') {
       const container = document.getElementById('toast-container');
@@ -760,6 +731,79 @@
         }
       }
       return (total / 1024).toFixed(2);
+    }
+
+    // Synchronisation centrale (Centralstud <-> Supabase) pour tous les modules branchés
+    async function syncCloudNow(silent = false) {
+      if (!state.supabaseClient || !state.user) {
+        if (!silent) showToast('Connectez-vous à Supabase pour synchroniser vos données.', 'warning');
+        return false;
+      }
+      if (!navigator.onLine) {
+        if (!silent) showToast('Hors ligne : vos données restent sauvegardées en local.', 'warning');
+        return false;
+      }
+      if (state.isSyncing) return false;
+
+      state.isSyncing = true;
+      updateShellUserUI();
+
+      try {
+        // 1. Lire l'état cloud existant
+        const { data: remoteRow, error: readErr } = await state.supabaseClient
+          .from(CLOUD_TABLE)
+          .select('payload, updated_at')
+          .eq('user_id', state.user.id)
+          .maybeSingle();
+
+        if (readErr) throw readErr;
+
+        // 2. Fusionner les données distantes dans le module QCM s'il est chargé
+        let mergedQcm = null;
+        if (window.QCMModule) {
+          if (remoteRow && remoteRow.payload && remoteRow.payload.qcm) {
+            mergedQcm = await window.QCMModule.loadPayload(remoteRow.payload.qcm, { merge: true });
+          } else {
+            mergedQcm = window.QCMModule.getPayload();
+          }
+        }
+
+        // 3. Sauvegarder le payload fusionné sur Supabase
+        const fullPayload = {
+          ...(remoteRow?.payload || {}),
+          qcm: mergedQcm,
+          app_version: '0.2'
+        };
+
+        const { error: upsertErr } = await state.supabaseClient
+          .from(CLOUD_TABLE)
+          .upsert({
+            user_id: state.user.id,
+            payload: fullPayload,
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'user_id' });
+
+        if (upsertErr) throw upsertErr;
+
+        state.lastSyncAt = new Date().toISOString();
+        if (!silent) showToast('Synchronisation Supabase réussie !', 'success');
+        return true;
+      } catch (err) {
+        console.warn('Sync Supabase:', err);
+        if (!silent) {
+          showToast(`Sync cloud impossible : ${err.message || 'vérifiez la table centralstud_sync'}`, 'error');
+        }
+        return false;
+      } finally {
+        state.isSyncing = false;
+        updateShellUserUI();
+      }
+    }
+
+    function scheduleCloudSync() {
+      if (!state.supabaseClient || !state.user) return;
+      clearTimeout(state.syncTimer);
+      state.syncTimer = setTimeout(() => { syncCloudNow(true); }, 2000);
     }
 
     /* =====================================================================
@@ -837,8 +881,9 @@
           state.user = data.user;
           state.isLocalMode = false;
           localStorage.removeItem(STORAGE_KEYS.LOCAL_MODE);
-          enterApp();
+          await enterApp();
           showToast('Connecté à Supabase avec succès.', 'success');
+          syncCloudNow(true);
         } else {
           const { data, error } = await state.supabaseClient.auth.signUp({ email, password });
           if (error) throw error;
@@ -846,8 +891,9 @@
             state.user = data.user;
             state.isLocalMode = false;
             localStorage.removeItem(STORAGE_KEYS.LOCAL_MODE);
-            enterApp();
+            await enterApp();
             showToast('Compte créé et connecté !', 'success');
+            syncCloudNow(true);
           } else {
             setAuthFeedback("Compte créé ! Vérifiez votre boîte mail pour confirmer votre adresse avant de vous connecter.", 'success');
           }
@@ -864,18 +910,19 @@
      * 6. TRANSITION ENTRE ÉCRAN AUTH & INTERFACE PRINCIPALE
      * ===================================================================== */
     function showAuthScreen() {
+      if (window.QCMModule) window.QCMModule.unmount();
       document.getElementById('app-shell').classList.add('hidden');
       document.getElementById('auth-screen').classList.remove('hidden');
       updateAuthStatusBadge();
       lucide.createIcons();
     }
 
-    function enterApp() {
+    async function enterApp() {
       document.getElementById('auth-screen').classList.add('hidden');
       document.getElementById('app-shell').classList.remove('hidden');
       updateShellUserUI();
       const savedRoute = localStorage.getItem(STORAGE_KEYS.LAST_ROUTE) || 'overview';
-      navigateTo(savedRoute);
+      await navigateTo(savedRoute);
     }
 
     function updateShellUserUI() {
@@ -891,17 +938,16 @@
 
       if (state.user) {
         const email = state.user.email || 'Utilisateur';
-        const initials = email.substring(0, 2).toUpperCase();
-        avatar.textContent = initials;
+        avatar.textContent = email.substring(0, 2).toUpperCase();
         statusDot.className = 'absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0B1526]';
         userName.textContent = email;
-        userSub.textContent = 'Sync Supabase active';
+        userSub.textContent = state.isSyncing ? 'Synchronisation...' : 'Sync Supabase active';
         authActionBtn.title = 'Se déconnecter';
         authActionBtn.innerHTML = '<i data-lucide="log-out" class="w-4 h-4"></i>';
 
         syncBadge.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all bg-emerald-500/10 border-emerald-500/25 text-emerald-300 hover:bg-emerald-500/20';
-        syncDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-        syncText.textContent = 'Sync Supabase';
+        syncDot.className = `w-2 h-2 rounded-full bg-emerald-400 ${state.isSyncing ? 'animate-pulse' : ''}`;
+        syncText.textContent = state.isSyncing ? 'Sync...' : 'Sync Supabase';
       } else {
         avatar.textContent = 'LC';
         statusDot.className = 'absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-[#0B1526]';
@@ -918,17 +964,20 @@
     }
 
     /* =====================================================================
-     * 7. ROUTEUR DE MODULES & RENDU DES VUES
+     * 7. ROUTEUR DE MODULES & INTÉGRATION DE QCMModule
      * ===================================================================== */
-    function navigateTo(routeId) {
+    async function navigateTo(routeId, subTab = null) {
+      // Démontage propre du module QCM si on change de vue
+      if (window.QCMModule && state.currentRoute === 'exam' && routeId !== 'exam') {
+        window.QCMModule.unmount();
+      }
+
       const target = MODULES.find(m => m.id === routeId) || MODULES[0];
       state.currentRoute = target.id;
       localStorage.setItem(STORAGE_KEYS.LAST_ROUTE, target.id);
 
-      // Mise à jour titre Topbar
       document.getElementById('topbar-title').textContent = target.title;
 
-      // Mise à jour état actif dans la Sidebar
       document.querySelectorAll('.nav-link').forEach(btn => {
         if (btn.dataset.route === target.id) {
           btn.classList.add('nav-item-active');
@@ -937,10 +986,34 @@
         }
       });
 
-      // Rendu du contenu
       const main = document.getElementById('main-content');
+
       if (target.id === 'overview') {
         main.innerHTML = renderOverviewView();
+      } else if (target.id === 'exam') {
+        main.innerHTML = '<div id="module-exam-root" class="fade-in"></div>';
+        if (window.QCMModule) {
+          await window.QCMModule.mount('#module-exam-root', {
+            dbName: 'centralstud_qcm_db',
+            theme: 'dark',
+            initialTab: subTab || 'setup',
+            onToast: (msg, type) => showToast(msg, type),
+            onDirty: () => scheduleCloudSync(),
+            onAttemptComplete: () => scheduleCloudSync()
+          });
+        } else {
+          main.innerHTML = `
+            <div class="glass-panel rounded-2xl p-8 max-w-xl mx-auto mt-8 text-center border border-amber-500/30 fade-in">
+              <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-400 mb-4">
+                <i data-lucide="file-warning" class="w-6 h-6"></i>
+              </div>
+              <h3 class="text-lg font-bold text-white">Fichier <code class="font-mono text-sky-400">qcm-module.js</code> introuvable</h3>
+              <p class="text-sm text-slate-400 mt-2 leading-relaxed">
+                Placez le fichier <code class="font-mono text-sky-300">qcm-module.js</code> dans le même dossier que <code class="font-mono text-sky-300">index.html</code> sur votre dépôt GitHub, puis rechargez la page.
+              </p>
+            </div>
+          `;
+        }
       } else if (target.id === 'settings') {
         main.innerHTML = renderSettingsView();
         bindSettingsEvents();
@@ -948,16 +1021,18 @@
         main.innerHTML = renderEmptyModuleView(target);
       }
 
-      // Fermer le tiroir mobile après navigation
       closeMobileSidebar();
       lucide.createIcons();
     }
 
-    /* --- VUE : VUE D'ENSEMBLE (TABLEAU DE BORD MODULAIRE) --- */
+    /* --- VUE : VUE D'ENSEMBLE --- */
     function renderOverviewView() {
       const isCloud = Boolean(state.user);
       const storageKB = getLocalStorageSizeKB();
       const featureModules = MODULES.filter(m => m.layer !== 'CORE');
+      const qcmReady = Boolean(window.QCMModule);
+      const activeCount = MODULES.filter(m => m.status === 'Actif' && m.id !== 'overview').length;
+      const totalModules = MODULES.filter(m => m.id !== 'overview').length;
 
       const layerBadgeStyle = (layer) => {
         if (layer === 'V1') return 'bg-sky-500/15 text-sky-300 border-sky-500/25';
@@ -965,9 +1040,13 @@
         return 'bg-cyan-500/15 text-cyan-300 border-cyan-500/25';
       };
 
+      const statusBadgeStyle = (status) => {
+        if (status === 'Actif') return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25';
+        return 'bg-slate-800/80 text-slate-400 border-slate-700/60';
+      };
+
       return `
         <div class="space-y-8 fade-in">
-          <!-- En-tête de bienvenue sobre -->
           <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <span class="font-mono text-xs text-sky-400 uppercase tracking-wider">Espace de travail</span>
@@ -975,20 +1054,29 @@
                 Bienvenue sur Centralstud
               </h1>
               <p class="text-sm text-slate-400 mt-1.5 max-w-2xl">
-                Cette coquille est prête à accueillir vos modules un par un. Utilisez la navigation ou <kbd class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">Ctrl+K</kbd> pour explorer l'architecture.
+                Votre module <strong>QCM & Examens</strong> est intégré et prêt à l'emploi. Utilisez la barre latérale ou <kbd class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">Ctrl+K</kbd> pour naviguer.
               </p>
             </div>
-            <button
-              type="button"
-              onclick="navigateTo('settings')"
-              class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium bg-slate-800/60 hover:bg-slate-800 text-slate-200 border border-slate-700/60 transition-colors self-start sm:self-auto"
-            >
-              <i data-lucide="cloud" class="w-4 h-4 text-sky-400"></i>
-              Gérer la Sync Supabase
-            </button>
+            <div class="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+              <button
+                type="button"
+                onclick="navigateTo('exam')"
+                class="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold"
+              >
+                <i data-lucide="play" class="w-4 h-4"></i>
+                Ouvrir QCM & Examens
+              </button>
+              <button
+                type="button"
+                onclick="navigateTo('settings')"
+                class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium bg-slate-800/60 hover:bg-slate-800 text-slate-200 border border-slate-700/60 transition-colors"
+              >
+                <i data-lucide="cloud" class="w-4 h-4 text-sky-400"></i>
+                Cloud Supabase
+              </button>
+            </div>
           </div>
 
-          <!-- 3 cartes KPI minimalistes (prêtes à être alimentées) -->
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div class="glass-panel rounded-2xl p-5">
               <div class="flex items-center justify-between text-xs text-slate-400 mb-3">
@@ -1009,10 +1097,10 @@
                 <i data-lucide="blocks" class="w-4 h-4 text-sky-400"></i>
               </div>
               <div class="text-lg font-semibold text-white font-mono">
-                1 <span class="text-slate-500 text-sm">/ 7</span>
+                ${activeCount} <span class="text-slate-500 text-sm">/ ${totalModules}</span>
               </div>
               <div class="text-xs text-slate-500 mt-1">
-                Paramètres &amp; Cloud opérationnel
+                ${qcmReady ? 'QCM & Examens + Cloud opérationnels' : 'Ajoutez qcm-module.js pour activer QCM'}
               </div>
             </div>
 
@@ -1025,12 +1113,11 @@
                 ${storageKB} <span class="text-slate-500 text-sm">Ko</span>
               </div>
               <div class="text-xs text-slate-500 mt-1">
-                localStorage • Prêt pour IndexedDB
+                IndexedDB (QCM) + localStorage (Config)
               </div>
             </div>
           </div>
 
-          <!-- Grille : Architecture des modules -->
           <div>
             <div class="flex items-center justify-between mb-4">
               <h3 class="text-sm font-semibold uppercase tracking-wider text-slate-300">
@@ -1055,7 +1142,7 @@
                         <span class="font-mono text-[10px] font-semibold px-2 py-0.5 rounded-full border ${layerBadgeStyle(mod.layer)}">
                           ${mod.layer}
                         </span>
-                        <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800/80 text-slate-400 border border-slate-700/60">
+                        <span class="text-[11px] px-2 py-0.5 rounded-full border ${statusBadgeStyle(mod.status)}">
                           ${mod.status}
                         </span>
                       </div>
@@ -1068,7 +1155,7 @@
                     </p>
                   </div>
                   <div class="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-500 group-hover:text-sky-400 transition-colors">
-                    <span>Ouvrir l'emplacement</span>
+                    <span>${mod.status === 'Actif' ? 'Ouvrir le module' : "Ouvrir l'emplacement"}</span>
                     <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
                   </div>
                 </button>
@@ -1079,10 +1166,9 @@
       `;
     }
 
-    /* --- VUE : EMPLACEMENT RÉSERVÉ POUR CHAQUE MODULE (EMPTY STATE) --- */
+    /* --- VUE : EMPLACEMENT RÉSERVÉ POUR LES FUTURS MODULES --- */
     function renderEmptyModuleView(mod) {
       return `
-        <!-- MODULE: ${mod.id.toUpperCase()} (${mod.title}) -->
         <div id="module-${mod.id}-root" class="fade-in">
           <div class="glass-panel rounded-3xl p-8 sm:p-12 text-center max-w-2xl mx-auto mt-4 sm:mt-10 border border-slate-700/40">
             <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-sky-500/10 border border-sky-400/25 text-sky-400 mb-5">
@@ -1106,9 +1192,8 @@
               ${mod.description}
             </p>
 
-            <!-- Zone réservée au futur développement de la feature -->
             <div class="mt-7 p-4 rounded-2xl bg-slate-950/50 border border-dashed border-slate-700/70 text-xs text-slate-500 font-mono">
-              &lt;!-- Conteneur #module-${mod.id}-root prêt pour l'intégration --&gt;
+              <!-- Conteneur #module-${mod.id}-root prêt pour l'intégration -->
             </div>
 
             <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
@@ -1126,21 +1211,29 @@
       `;
     }
 
-    /* --- VUE : PARAMÈTRES & CLOUD (FONCTIONNELLE DÈS MAINTENANT) --- */
+    /* --- VUE : PARAMÈTRES & CLOUD SUPABASE CENTRALISÉ --- */
     function renderSettingsView() {
       const { url, key } = getSupabaseConfig();
       const storageKB = getLocalStorageSizeKB();
       const isCloud = Boolean(state.user);
 
+      const sqlScript = `create table if not exists public.centralstud_sync (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  payload jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table public.centralstud_sync enable row level security;
+drop policy if exists "Users manage own centralstud sync" on public.centralstud_sync;
+create policy "Users manage own centralstud sync" on public.centralstud_sync
+  for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);`;
+
       return `
-        <!-- MODULE: SETTINGS & CLOUD -->
         <div class="space-y-6 max-w-3xl fade-in">
-          <!-- Section 1 : Compte & Authentification -->
           <div class="glass-panel rounded-2xl p-6">
             <div class="flex items-start justify-between gap-4 pb-4 border-b border-slate-700/40">
               <div>
-                <h3 class="text-base font-semibold text-white">Compte &amp; Session</h3>
-                <p class="text-xs text-slate-400 mt-1">État de votre connexion actuelle sur Centralstud.</p>
+                <h3 class="text-base font-semibold text-white">Compte & Synchronisation Cloud</h3>
+                <p class="text-xs text-slate-400 mt-1">Centralstud synchronise l'ensemble de vos modules (dont QCM & Examens) sur votre compte Supabase.</p>
               </div>
               <span class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border ${isCloud ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-amber-500/10 text-amber-400 border-amber-500/25'}">
                 <span class="w-1.5 h-1.5 rounded-full ${isCloud ? 'bg-emerald-400' : 'bg-amber-400'}"></span>
@@ -1156,11 +1249,19 @@
                     <div class="text-sm font-medium text-white mt-1 truncate">${state.user.email}</div>
                   </div>
                   <div class="p-3.5 rounded-xl bg-slate-950/50 border border-slate-800/80">
-                    <div class="text-[11px] text-slate-500 uppercase tracking-wider">ID Utilisateur (UUID)</div>
-                    <div class="font-mono text-xs text-slate-300 mt-1.5 truncate">${state.user.id}</div>
+                    <div class="text-[11px] text-slate-500 uppercase tracking-wider">Dernière synchronisation</div>
+                    <div class="font-mono text-xs text-slate-300 mt-1.5 truncate">${state.lastSyncAt ? new Date(state.lastSyncAt).toLocaleString('fr-FR') : 'En attente'}</div>
                   </div>
                 </div>
-                <div class="pt-2">
+                <div class="flex flex-wrap items-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    id="settings-sync-now-btn"
+                    class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2"
+                  >
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                    Synchroniser maintenant
+                  </button>
                   <button
                     type="button"
                     id="settings-logout-btn"
@@ -1172,7 +1273,7 @@
                 </div>
               ` : `
                 <p class="text-xs text-slate-400 leading-relaxed">
-                  Vous utilisez actuellement Centralstud en mode <strong class="text-amber-300">Local-First</strong> sans compte cloud. Vous pouvez vous connecter à Supabase à tout moment pour synchroniser vos futures données.
+                  Vous utilisez actuellement Centralstud en mode <strong class="text-amber-300">Local-First</strong> sans compte cloud. Connectez-vous à Supabase pour synchroniser vos banques QCM entre plusieurs appareils.
                 </p>
                 <div class="pt-1">
                   <button
@@ -1188,12 +1289,11 @@
             </div>
           </div>
 
-          <!-- Section 2 : Configuration des clés Supabase -->
           <div class="glass-panel rounded-2xl p-6">
             <div class="pb-4 border-b border-slate-700/40">
               <h3 class="text-base font-semibold text-white">Configuration Supabase</h3>
               <p class="text-xs text-slate-400 mt-1">
-                Renseignez l'URL et la clé publique (anon key) de votre projet Supabase. Elles sont sauvegardées localement dans votre navigateur.
+                Renseignez l'URL et la clé publique (anon key) de votre projet Supabase. Elles restent stockées uniquement dans votre navigateur.
               </p>
             </div>
 
@@ -1240,15 +1340,19 @@
                   Tester la connexion
                 </button>
               </div>
+
+              <details class="pt-2">
+                <summary class="text-xs font-medium text-sky-400 cursor-pointer select-none">Script SQL pour créer la table <code>public.centralstud_sync</code> sur Supabase</summary>
+                <pre class="mt-2 p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-[11px] font-mono text-sky-200 overflow-x-auto">${sqlScript}</pre>
+              </details>
             </div>
           </div>
 
-          <!-- Section 3 : Stockage Local-First -->
           <div class="glass-panel rounded-2xl p-6">
             <div class="flex items-center justify-between pb-4 border-b border-slate-700/40">
               <div>
                 <h3 class="text-base font-semibold text-white">Stockage local (Navigateur)</h3>
-                <p class="text-xs text-slate-400 mt-1">Espace utilisé par la configuration locale dans localStorage.</p>
+                <p class="text-xs text-slate-400 mt-1">Configuration locale stockée dans localStorage.</p>
               </div>
               <span class="font-mono text-xs text-sky-300 bg-sky-500/10 border border-sky-500/20 px-2.5 py-1 rounded-lg">
                 ${storageKB} Ko
@@ -1275,86 +1379,71 @@
     }
 
     function bindSettingsEvents() {
-      const logoutBtn = document.getElementById('settings-logout-btn');
-      if (logoutBtn) {
-        logoutBtn.addEventListener('click', handleLogout);
-      }
+      document.getElementById('settings-sync-now-btn')?.addEventListener('click', () => syncCloudNow(false));
+      document.getElementById('settings-logout-btn')?.addEventListener('click', handleLogout);
+      document.getElementById('settings-go-login-btn')?.addEventListener('click', () => showAuthScreen());
 
-      const goLoginBtn = document.getElementById('settings-go-login-btn');
-      if (goLoginBtn) {
-        goLoginBtn.addEventListener('click', () => showAuthScreen());
-      }
+      document.getElementById('settings-sb-save')?.addEventListener('click', () => {
+        const url = document.getElementById('settings-sb-url').value.trim();
+        const key = document.getElementById('settings-sb-key').value.trim();
+        localStorage.setItem(STORAGE_KEYS.SUPABASE_URL, url);
+        localStorage.setItem(STORAGE_KEYS.SUPABASE_KEY, key);
+        const ok = initSupabaseClient();
+        showToast(ok ? 'Configuration Supabase enregistrée.' : 'Clés enregistrées (vérifiez le format).', ok ? 'success' : 'warning');
+        navigateTo('settings');
+      });
 
-      const saveBtn = document.getElementById('settings-sb-save');
-      if (saveBtn) {
-        saveBtn.addEventListener('click', () => {
-          const url = document.getElementById('settings-sb-url').value.trim();
-          const key = document.getElementById('settings-sb-key').value.trim();
-          localStorage.setItem(STORAGE_KEYS.SUPABASE_URL, url);
-          localStorage.setItem(STORAGE_KEYS.SUPABASE_KEY, key);
-          const ok = initSupabaseClient();
-          showToast(ok ? 'Configuration Supabase enregistrée.' : 'Clés enregistrées (vérifiez le format).', ok ? 'success' : 'warning');
+      document.getElementById('settings-sb-test')?.addEventListener('click', async () => {
+        const fb = document.getElementById('settings-sb-feedback');
+        const url = document.getElementById('settings-sb-url').value.trim();
+        const key = document.getElementById('settings-sb-key').value.trim();
+
+        if (!url || !key) {
+          fb.className = 'p-3 rounded-xl text-xs border bg-amber-500/10 border-amber-500/25 text-amber-300';
+          fb.textContent = 'Veuillez saisir une URL et une clé publique avant de tester.';
+          fb.classList.remove('hidden');
+          return;
+        }
+
+        localStorage.setItem(STORAGE_KEYS.SUPABASE_URL, url);
+        localStorage.setItem(STORAGE_KEYS.SUPABASE_KEY, key);
+        initSupabaseClient();
+
+        fb.className = 'p-3 rounded-xl text-xs border bg-sky-500/10 border-sky-500/25 text-sky-300';
+        fb.textContent = 'Test de connexion au serveur Supabase...';
+        fb.classList.remove('hidden');
+
+        try {
+          const { error } = await state.supabaseClient.auth.getSession();
+          if (error) throw error;
+          fb.className = 'p-3 rounded-xl text-xs border bg-emerald-500/10 border-emerald-500/25 text-emerald-300';
+          fb.textContent = 'Connexion établie avec succès ! Votre instance Supabase répond correctement.';
+        } catch (err) {
+          fb.className = 'p-3 rounded-xl text-xs border bg-rose-500/10 border-rose-500/25 text-rose-300';
+          fb.textContent = `Échec du test : ${err.message || 'Vérifiez votre URL et votre clé.'}`;
+        }
+      });
+
+      document.getElementById('settings-reset-btn')?.addEventListener('click', () => {
+        const zone = document.getElementById('reset-confirm-zone');
+        zone.innerHTML = `
+          <div class="inline-flex items-center gap-2">
+            <button type="button" id="confirm-reset-yes" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/35 hover:bg-rose-500/30">Confirmer</button>
+            <button type="button" id="confirm-reset-no" class="px-3 py-1.5 rounded-lg text-xs text-slate-400 hover:text-white">Annuler</button>
+          </div>
+        `;
+        document.getElementById('confirm-reset-yes').addEventListener('click', () => {
+          Object.values(STORAGE_KEYS).forEach(k => localStorage.removeItem(k));
+          state.supabaseClient = null;
+          state.user = null;
+          showToast('Configuration locale réinitialisée.', 'info');
+          navigateTo('settings');
+          updateShellUserUI();
+        });
+        document.getElementById('confirm-reset-no').addEventListener('click', () => {
           navigateTo('settings');
         });
-      }
-
-      const testBtn = document.getElementById('settings-sb-test');
-      if (testBtn) {
-        testBtn.addEventListener('click', async () => {
-          const fb = document.getElementById('settings-sb-feedback');
-          const url = document.getElementById('settings-sb-url').value.trim();
-          const key = document.getElementById('settings-sb-key').value.trim();
-
-          if (!url || !key) {
-            fb.className = 'p-3 rounded-xl text-xs border bg-amber-500/10 border-amber-500/25 text-amber-300';
-            fb.textContent = 'Veuillez saisir une URL et une clé publique avant de tester.';
-            fb.classList.remove('hidden');
-            return;
-          }
-
-          localStorage.setItem(STORAGE_KEYS.SUPABASE_URL, url);
-          localStorage.setItem(STORAGE_KEYS.SUPABASE_KEY, key);
-          initSupabaseClient();
-
-          fb.className = 'p-3 rounded-xl text-xs border bg-sky-500/10 border-sky-500/25 text-sky-300';
-          fb.textContent = 'Test de connexion au serveur Supabase...';
-          fb.classList.remove('hidden');
-
-          try {
-            const { error } = await state.supabaseClient.auth.getSession();
-            if (error) throw error;
-            fb.className = 'p-3 rounded-xl text-xs border bg-emerald-500/10 border-emerald-500/25 text-emerald-300';
-            fb.textContent = 'Connexion établie avec succès ! Votre instance Supabase répond correctement.';
-          } catch (err) {
-            fb.className = 'p-3 rounded-xl text-xs border bg-rose-500/10 border-rose-500/25 text-rose-300';
-            fb.textContent = `Échec du test : ${err.message || 'Vérifiez votre URL et votre clé.'}`;
-          }
-        });
-      }
-
-      const resetBtn = document.getElementById('settings-reset-btn');
-      if (resetBtn) {
-        resetBtn.addEventListener('click', () => {
-          const zone = document.getElementById('reset-confirm-zone');
-          zone.innerHTML = `
-            <div class="inline-flex items-center gap-2">
-              <button type="button" id="confirm-reset-yes" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/35 hover:bg-rose-500/30">Confirmer</button>
-              <button type="button" id="confirm-reset-no" class="px-3 py-1.5 rounded-lg text-xs text-slate-400 hover:text-white">Annuler</button>
-            </div>
-          `;
-          document.getElementById('confirm-reset-yes').addEventListener('click', () => {
-            Object.values(STORAGE_KEYS).forEach(k => localStorage.removeItem(k));
-            state.supabaseClient = null;
-            state.user = null;
-            showToast('Configuration locale réinitialisée.', 'info');
-            navigateTo('settings');
-            updateShellUserUI();
-          });
-          document.getElementById('confirm-reset-no').addEventListener('click', () => {
-            navigateTo('settings');
-          });
-        });
-      }
+      });
     }
 
     async function handleLogout() {
@@ -1394,15 +1483,27 @@
       const items = [
         ...MODULES.map(m => ({
           label: m.title,
-          sub: m.layer === 'CORE' ? 'Navigation' : `Module ${m.layer}`,
+          sub: m.layer === 'CORE' ? 'Navigation' : `Module ${m.layer} • ${m.status}`,
           icon: m.icon,
           action: () => navigateTo(m.id)
         })),
         {
-          label: 'Configurer Supabase / Cloud',
+          label: 'QCM : Ouvrir la Bibliothèque & Import JSON',
           sub: 'Action rapide',
-          icon: 'cloud',
-          action: () => navigateTo('settings')
+          icon: 'book-open',
+          action: () => navigateTo('exam', 'library')
+        },
+        {
+          label: 'QCM : Voir mes Statistiques',
+          sub: 'Action rapide',
+          icon: 'bar-chart-2',
+          action: () => navigateTo('exam', 'stats')
+        },
+        {
+          label: 'Synchroniser maintenant avec Supabase',
+          sub: 'Cloud',
+          icon: 'refresh-cw',
+          action: () => syncCloudNow(false)
         },
         {
           label: state.user ? 'Se déconnecter' : 'Ouvrir la page de connexion',
@@ -1442,7 +1543,7 @@
     }
 
     /* =====================================================================
-     * 9. RESPONSIVE SIDEBAR (MOBILE DRAWER & DESKTOP COLLAPSE)
+     * 9. RESPONSIVE SIDEBAR
      * ===================================================================== */
     function openMobileSidebar() {
       document.getElementById('sidebar').classList.remove('-translate-x-full');
@@ -1475,10 +1576,9 @@
     }
 
     /* =====================================================================
-     * 10. INITIALISATION AU CHARGEMENT DE LA PAGE
+     * 10. INITIALISATION AU CHARGEMENT
      * ===================================================================== */
     async function bootstrap() {
-      // Événements de la page Auth
       document.getElementById('tab-login').addEventListener('click', () => switchAuthTab('login'));
       document.getElementById('tab-signup').addEventListener('click', () => switchAuthTab('signup'));
       document.getElementById('auth-form').addEventListener('submit', handleAuthSubmit);
@@ -1512,7 +1612,6 @@
         enterApp();
       });
 
-      // Événements de la coquille principale
       document.querySelectorAll('.nav-link').forEach(btn => {
         btn.addEventListener('click', () => navigateTo(btn.dataset.route));
       });
@@ -1521,17 +1620,17 @@
       document.getElementById('mobile-close-btn').addEventListener('click', closeMobileSidebar);
       document.getElementById('mobile-sidebar-backdrop').addEventListener('click', closeMobileSidebar);
       document.getElementById('desktop-collapse-btn').addEventListener('click', toggleDesktopSidebar);
-      document.getElementById('topbar-sync-badge').addEventListener('click', () => navigateTo('settings'));
 
-      document.getElementById('sidebar-auth-action').addEventListener('click', () => {
-        if (state.user) {
-          handleLogout();
-        } else {
-          showAuthScreen();
-        }
+      document.getElementById('topbar-sync-badge').addEventListener('click', () => {
+        if (state.user) syncCloudNow(false);
+        else navigateTo('settings');
       });
 
-      // Palette de commandes Ctrl+K / Cmd+K
+      document.getElementById('sidebar-auth-action').addEventListener('click', () => {
+        if (state.user) handleLogout();
+        else showAuthScreen();
+      });
+
       document.getElementById('open-cmd-btn').addEventListener('click', openCommandPalette);
       document.getElementById('cmd-input').addEventListener('input', e => renderCommandList(e.target.value));
       document.getElementById('cmd-modal').addEventListener('click', e => {
@@ -1550,14 +1649,14 @@
         }
       });
 
-      // Vérification de la session Supabase existante ou du mode local
       initSupabaseClient();
       if (state.supabaseClient) {
         try {
           const { data } = await state.supabaseClient.auth.getSession();
           if (data && data.session && data.session.user) {
             state.user = data.session.user;
-            enterApp();
+            await enterApp();
+            syncCloudNow(true);
             return;
           }
         } catch (err) {
@@ -1567,7 +1666,7 @@
 
       if (localStorage.getItem(STORAGE_KEYS.LOCAL_MODE) === 'true') {
         state.isLocalMode = true;
-        enterApp();
+        await enterApp();
       } else {
         showAuthScreen();
       }
