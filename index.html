@@ -84,15 +84,16 @@
       border-radius: 9px; padding: 0.4rem 0.65rem; cursor: pointer; font-weight: 700;
     }
 
-    .content { padding: 1.4rem 1.6rem 2.5rem; max-width: 1320px; width: 100%; margin: 0 auto; }
+    .content { padding: 1.4rem 1.6rem 2.5rem; max-width: 1380px; width: 100%; margin: 0 auto; }
 
-    .dash-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+    .dash-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
     .card {
       background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
-      padding: 1.25rem; backdrop-filter: blur(16px);
+      padding: 1.25rem; backdrop-filter: blur(16px); display: flex; flex-direction: column;
     }
-    .card h2 { margin: 0 0 0.4rem; font-size: 1.05rem; }
-    .muted { color: var(--text-sec); font-size: 0.88rem; margin: 0 0 0.9rem; }
+    .card h2 { margin: 0 0 0.45rem; font-size: 1.05rem; }
+    .muted { color: var(--text-sec); font-size: 0.88rem; margin: 0 0 0.95rem; line-height: 1.45; }
+    .card-foot { margin-top: auto; }
     .btn {
       display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.5rem 0.95rem;
       border-radius: 10px; border: 1px solid var(--border); background: var(--surface-alt);
@@ -111,12 +112,14 @@
     }
     .err-box code { color: var(--primary); }
 
+    @media (max-width: 1080px) {
+      .dash-grid { grid-template-columns: 1fr; }
+    }
     @media (max-width: 900px) {
       .app { grid-template-columns: 1fr; }
       .sidebar { position: fixed; left: -280px; top: 0; bottom: 0; width: 265px; z-index: 100; transition: left 0.2s; }
       .sidebar.open { left: 0; }
       .menu-btn { display: inline-flex; }
-      .dash-grid { grid-template-columns: 1fr; }
       .content { padding: 1rem; }
     }
   </style>
@@ -130,7 +133,7 @@
         </div>
         <div>
           <div class="brand-name">Centralstud</div>
-          <div class="brand-ver">v0.3 • QCM & EDT</div>
+          <div class="brand-ver">v0.4 • QCM, EDT & Cours</div>
         </div>
       </div>
 
@@ -161,6 +164,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
           Matières & Cours
         </span>
+        <span class="pill">Actif</span>
       </button>
       <button class="nav-item" data-view="fsrs">
         <span class="nav-left">
@@ -218,6 +222,7 @@
   <!-- Modules Centralstud -->
   <script src="./qcm-module.js"></script>
   <script src="./edt-module.js"></script>
+  <script src="./courses-module.js"></script>
 
   <script>
     (function () {
@@ -240,32 +245,46 @@
       function unmountActiveModules() {
         if (window.QCMModule) { try { window.QCMModule.unmount(); } catch {} }
         if (window.EDTModule) { try { window.EDTModule.unmount(); } catch {} }
+        if (window.CoursesModule) { try { window.CoursesModule.unmount(); } catch {} }
       }
 
       async function renderOverview() {
-        const edtSum = window.EDTModule ? await window.EDTModule.initSilent() : null;
+        const [edtSum, crsSum] = await Promise.all([
+          window.EDTModule ? window.EDTModule.initSilent().catch(() => null) : null,
+          window.CoursesModule ? window.CoursesModule.initSilent().catch(() => null) : null
+        ]);
+
         const nextEv = edtSum && (edtSum.currentEvent || edtSum.nextEvent);
         const edtText = nextEv
           ? `<strong>${nextEv.summary}</strong><br><span style="color:#94a3b8;font-size:0.84rem;">${new Date(nextEv.start).toLocaleString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${nextEv.location ? ' • ' + nextEv.location : ''}</span>`
-          : `Aucun emploi du temps connecté pour l'instant. Collez votre lien ENT <code>.ics</code> une seule fois pour l'actualisation automatique.`;
+          : `Aucun emploi du temps connecté pour l'instant. Sélectionne ta fac et colle ton lien <code>.ics</code>.`;
+
+        const crsText = crsSum && crsSum.filesCount > 0
+          ? `<strong>${crsSum.filesCount} document${crsSum.filesCount > 1 ? 's' : ''}</strong> répartis dans <strong>${crsSum.subjectsCount} matière${crsSum.subjectsCount > 1 ? 's' : ''}</strong> (${crsSum.totalSizeLabel} en local).`
+          : `Centralise tous tes cours (PDF, PowerPoint, Word, Excel, TXT, audio, images) classés par matière et chapitre.`;
 
         root.innerHTML = `
           <div class="dash-grid">
             <div class="card">
               <h2>QCM & Examens</h2>
               <p class="muted">Entraînement chronométré, barèmes Moodle/stricts, statistiques d'erreurs et rapport Gemini.</p>
-              <button class="btn btn-primary" data-goto="qcm">Ouvrir le module QCM →</button>
+              <div class="card-foot"><button class="btn btn-primary" data-goto="qcm">Ouvrir les QCM →</button></div>
             </div>
             <div class="card">
-              <h2>Emploi du temps ENT (Live)</h2>
+              <h2>Emploi du temps ENT</h2>
               <p class="muted">${edtText}</p>
-              <button class="btn btn-primary" data-goto="edt">Ouvrir l'emploi du temps →</button>
+              <div class="card-foot"><button class="btn btn-primary" data-goto="edt">Ouvrir le planning →</button></div>
+            </div>
+            <div class="card">
+              <h2>Matières & Cours</h2>
+              <p class="muted">${crsText}</p>
+              <div class="card-foot"><button class="btn btn-primary" data-goto="subjects">Ouvrir mes cours →</button></div>
             </div>
           </div>
           <div class="card">
-            <h2>Centralstud v0.3 — Architecture Local-First</h2>
+            <h2>Centralstud v0.4 — Architecture Local-First</h2>
             <p class="muted" style="margin-bottom:0;">
-              Vos banques de QCM et votre emploi du temps sont stockés localement dans votre navigateur (IndexedDB) pour rester consultables hors ligne. L'emploi du temps connecté par lien ENT s'actualise automatiquement dès que le réseau est disponible.
+              Tes banques de QCM, ton emploi du temps et tous tes fichiers de cours (PDF, diapos, Word, fiches) sont stockés localement dans ton navigateur (IndexedDB) pour rester consultables instantanément même hors ligne.
             </p>
           </div>
         `;
@@ -314,7 +333,12 @@
           root.innerHTML = `<div id="module-edt-root"></div>`;
           await window.EDTModule.mount('#module-edt-root', { proxyPath: '/api/ics-proxy' });
         } else if (view === 'subjects') {
-          renderPlaceholder('Matières & Cours', 'Arborescence hiérarchique Matières > Chapitres et fiches de cours.', 'module-subjects-root');
+          if (!window.CoursesModule) {
+            root.innerHTML = `<div class="err-box"><h2>Fichier <code>courses-module.js</code> introuvable</h2><p class="muted">Placez <code>courses-module.js</code> dans le même dossier que <code>index.html</code> sur GitHub puis rechargez.</p></div>`;
+            return;
+          }
+          root.innerHTML = `<div id="module-subjects-root"></div>`;
+          await window.CoursesModule.mount('#module-subjects-root');
         } else if (view === 'fsrs') {
           renderPlaceholder('Révision FSRS', 'Répétition espacée adaptative pour ancrer vos notions.', 'module-fsrs-root');
         } else if (view === 'analytics') {
@@ -322,7 +346,7 @@
         } else if (view === 'deepwork') {
           renderPlaceholder('Deep Work', 'Sessions Pomodoro et minuteur de concentration.', 'module-deepwork-root');
         } else if (view === 'settings') {
-          renderPlaceholder('Paramètres & Cloud', 'Configuration du mode Local-First et synchronisation future.', 'module-settings-root');
+          renderPlaceholder('Paramètres & Cloud', 'Configuration du mode Local-First et synchronisation Supabase future.', 'module-settings-root');
         }
       }
 
