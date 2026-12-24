@@ -1,6 +1,7 @@
 /**
- * AIModule v2.0 — Studio IA Avancé (BYOK Multi-fournisseurs, Multimodal PDF/Images/Office,
- * Injection QCM/Cours, Planning interactif, Tuteur Oral vocal & Correcteur de rédaction)
+ * AIModule v2.1 — Studio IA Avancé (Tous modèles Gemini via détection API dynamique + Helium/Neon/Argon/Carbon,
+ * BYOK Multi-fournisseurs, Multimodal PDF/Images/Office, Injection QCM/Cours, Planning interactif,
+ * Tuteur Oral vocal & Correcteur de rédaction)
  *
  * API publique compatible Centralstud v0.7+ (window.AIModule) :
  *   - initSilent()
@@ -15,16 +16,23 @@
 
   const STYLE_ID = 'ai-module-v2-styles';
   const KEY_STORAGE = 'centralstud_ai_byok_v1';
+  const GEMINI_MODELS_CACHE = 'centralstud_gemini_models_v1';
   const DB_NAME = 'centralstud_ai_db';
 
   const PROVIDERS = {
     gemini: {
-      label: 'Google Gemini (Multimodal PDF & Images • Gratuit via AI Studio)',
+      label: 'Google Gemini (Multimodal PDF & Images • Tous modèles API)',
       supportsPdf: true,
       supportsImage: true,
       models: [
-        { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Rapide, PDF/Images)' },
+        { id: 'gemini-helium', label: 'Gemini Helium (Rapide — si actif sur ta clé API)' },
+        { id: 'gemini-neon', label: 'Gemini Neon (Polyvalent — si actif sur ta clé API)' },
+        { id: 'gemini-argon', label: 'Gemini Argon (Avancé — si actif sur ta clé API)' },
+        { id: 'gemini-carbon', label: 'Gemini Carbon (Expert — si actif sur ta clé API)' },
+        { id: 'gemini-3.5-pro', label: 'Gemini 3.5 Pro' },
+        { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
         { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Raisonnement avancé)' },
+        { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Rapide, PDF & Images)' },
         { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash (Léger)' }
       ],
       keyHint: 'AIzaSy...',
@@ -96,9 +104,6 @@
       --a-pri: #38bdf8;
       --a-pri-bg: rgba(56, 189, 248, 0.14);
       --a-grad: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-      --a-ok: #34d399;
-      --a-warn: #fbbf24;
-      --a-err: #fb7185;
       color: var(--a-txt);
       font-family: inherit;
     }
@@ -165,7 +170,6 @@
     .ai2-lbl { display: block; font-size: 0.77rem; font-weight: 600; color: var(--a-sec); margin-bottom: 0.28rem; }
     .ai2-mut { color: var(--a-mut); font-size: 0.81rem; }
 
-    /* Barre de source multimodale partagée */
     .ai2-docbar {
       border: 1px dashed rgba(56, 189, 248, 0.36); border-radius: 14px;
       padding: 0.8rem 1rem; margin-bottom: 1rem;
@@ -178,14 +182,12 @@
       font-size: 0.82rem; font-weight: 700; color: #e0f2fe;
     }
 
-    /* Barre de statut génération + annulation */
     .ai2-busybar {
       display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;
       padding: 0.7rem 1rem; border-radius: 12px; margin-bottom: 1rem;
       background: rgba(37, 99, 235, 0.18); border: 1px solid var(--a-bd-hi);
     }
 
-    /* QCM Preview */
     .ai2-qcard {
       background: var(--a-alt); border: 1px solid var(--a-bd);
       border-radius: 13px; padding: 0.9rem 1rem; margin-bottom: 0.7rem;
@@ -196,7 +198,6 @@
     }
     .ai2-prop.ok { background: rgba(16, 185, 129, 0.15); border-color: rgba(52, 211, 153, 0.38); color: #a7f3d0; }
 
-    /* Rendu Markdown riche */
     .ai2-md {
       background: var(--a-alt); border: 1px solid var(--a-bd); border-radius: 13px;
       padding: 1.25rem 1.45rem; line-height: 1.66; font-size: 0.92rem; color: #e2e8f0;
@@ -220,7 +221,6 @@
     .ai2-md th, .ai2-md td { border: 1px solid var(--a-bd); padding: 0.45rem 0.65rem; text-align: left; }
     .ai2-md th { background: rgba(56,189,248,0.14); color: #fff; }
 
-    /* Flashcards interactives retournables */
     .ai2-fc-stage {
       min-height: 210px; padding: 1.6rem 1.8rem; border-radius: 16px; cursor: pointer;
       background: linear-gradient(155deg, #13233e 0%, #0b1426 100%);
@@ -231,7 +231,6 @@
     .ai2-fc-stage:hover { transform: translateY(-2px); border-color: #7dd3fc; }
     .ai2-fc-stage.flipped { background: linear-gradient(155deg, #0d282c 0%, #0a1726 100%); border-color: rgba(52,211,153,0.55); }
 
-    /* Planning interactif */
     .ai2-task {
       display: flex; align-items: flex-start; gap: 0.65rem; padding: 0.65rem 0.85rem;
       border-radius: 11px; background: var(--a-alt); border: 1px solid var(--a-bd); margin-bottom: 0.45rem;
@@ -240,7 +239,6 @@
     .ai2-bar { height: 8px; border-radius: 999px; background: rgba(148,179,214,0.14); overflow: hidden; margin-top: 0.4rem; }
     .ai2-bar-in { height: 100%; background: linear-gradient(90deg, #38bdf8, #34d399); border-radius: 999px; transition: width 0.25s; }
 
-    /* Chat Tuteur Socratique */
     .ai2-chat {
       background: rgba(7, 13, 25, 0.78); border: 1px solid var(--a-bd); border-radius: 14px;
       padding: 1rem; height: 390px; overflow-y: auto; display: flex; flex-direction: column;
@@ -250,7 +248,6 @@
     .ai2-msg.user { align-self: flex-end; background: var(--a-grad); color: #fff; border-bottom-right-radius: 4px; }
     .ai2-msg.assistant { align-self: flex-start; background: var(--a-surf); border: 1px solid var(--a-bd); color: #e2e8f0; border-bottom-left-radius: 4px; }
 
-    /* Jauges Correcteur */
     .ai2-crit { background: var(--a-alt); border: 1px solid var(--a-bd); border-radius: 12px; padding: 0.78rem; }
 
     @media (max-width: 860px) {
@@ -270,26 +267,28 @@
 
   const State = {
     historyCount: 0,
-    history: [], // { id, type, title, createdAt, summary, data }
+    history: [],
     lastQcmBank: null,
     lastFlashcards: null,
     lastSheetMd: '',
     lastSheetTitle: '',
-    activePlan: null, // { title, examDate, generatedAt, markdown, tasks: [] }
+    activePlan: null,
     lastEssayReview: null
   };
 
   const UIState = {
-    tab: 'qcm', // 'qcm' | 'studio' | 'plan' | 'tutor' | 'essay' | 'history'
+    tab: 'qcm',
     showSettings: false,
     busy: false,
     statusText: '',
     elapsedSec: 0,
     timerId: null,
     abortCtrl: null,
+    liveGeminiModels: [], // Liste récupérée en direct depuis GET /v1beta/models
+    loadingModels: false,
+    customModelMode: false,
     coursesMeta: { subjects: [], chapters: [], files: [] },
-    // Document source partagé entre ateliers (PDF, DOCX, PPTX, MD, TXT, Image)
-    attachedDoc: null, // { name, mime, size, kind: 'text'|'pdf'|'image', text?, base64? }
+    attachedDoc: null,
     // QCM
     qcmSubject: 'Économie',
     qcmChapter: 'Chapitre 1',
@@ -298,8 +297,8 @@
     qcmMulti: false,
     qcmTraps: true,
     qcmSource: '',
-    // Studio Fiches / Flashcards
-    studioFormat: 'sheet', // 'sheet' | 'flashcards' | 'summary' | 'feynman'
+    // Studio
+    studioFormat: 'sheet',
     studioTitle: 'Fiche de révision',
     studioCount: 12,
     studioSource: '',
@@ -314,11 +313,11 @@
     planTopics: '',
     planShowMd: false,
     // Tuteur
-    tutorMode: 'socratic', // 'socratic' | 'oral' | 'feynman'
+    tutorMode: 'socratic',
     tutorContext: '',
     tutorMessages: [],
     tutorInput: '',
-    tutorConfidence: 2, // 1=Hésitant, 2=Moyen, 3=Sûr
+    tutorConfidence: 2,
     tutorVoiceOut: false,
     tutorListening: false,
     tutorReportMd: '',
@@ -360,23 +359,33 @@
     return `${(b / (1024 * 1024)).toFixed(1)} Mo`;
   }
 
+  function cleanModelId(id) {
+    return String(id || '').trim().replace(/^models\//i, '');
+  }
+
   function loadLocalConfig() {
     try {
       const raw = localStorage.getItem(KEY_STORAGE);
       if (raw) {
         const p = JSON.parse(raw);
         if (p.provider && PROVIDERS[p.provider]) LocalConfig.provider = p.provider;
-        if (p.model) LocalConfig.model = p.model;
+        if (p.model) LocalConfig.model = cleanModelId(p.model);
         if (typeof p.apiKey === 'string') LocalConfig.apiKey = p.apiKey;
         if (p.ollamaUrl) LocalConfig.ollamaUrl = p.ollamaUrl;
         if (p.level) LocalConfig.level = p.level;
         if (typeof p.major === 'string') LocalConfig.major = p.major;
         if (typeof p.temperature === 'number') LocalConfig.temperature = p.temperature;
       }
+      const cached = localStorage.getItem(GEMINI_MODELS_CACHE);
+      if (cached) {
+        const arr = JSON.parse(cached);
+        if (Array.isArray(arr)) UIState.liveGeminiModels = arr;
+      }
     } catch {}
   }
 
   function saveLocalConfig() {
+    LocalConfig.model = cleanModelId(LocalConfig.model);
     localStorage.setItem(KEY_STORAGE, JSON.stringify(LocalConfig));
   }
 
@@ -389,6 +398,82 @@
     const lvl = LEVELS.find(l => l.id === LocalConfig.level)?.label || LocalConfig.level;
     const maj = LocalConfig.major ? ` en filière ${LocalConfig.major}` : '';
     return `Niveau de l'étudiant : ${lvl}${maj}. Réponds toujours en français clair, rigoureux et académique.`;
+  }
+
+  // --- DÉTECTION DYNAMIQUE DE TOUS LES MODÈLES GEMINI DE LA CLÉ API ---
+  function modelPriorityScore(id) {
+    const s = id.toLowerCase();
+    if (s.includes('helium')) return 100;
+    if (s.includes('neon')) return 99;
+    if (s.includes('argon')) return 98;
+    if (s.includes('carbon')) return 97;
+    if (s.includes('gemini-4')) return 95;
+    if (s.includes('gemini-3.7')) return 92;
+    if (s.includes('gemini-3.6')) return 91;
+    if (s.includes('gemini-3.5')) return 90;
+    if (s.includes('gemini-3.1')) return 88;
+    if (s.includes('gemini-3')) return 86;
+    if (s.includes('gemini-2.5-pro')) return 82;
+    if (s.includes('gemini-2.5-flash')) return 81;
+    if (s.includes('gemini-2.5')) return 80;
+    if (s.includes('gemini-2.0')) return 70;
+    if (s.includes('gemini-1.5')) return 40;
+    return 50;
+  }
+
+  async function fetchGeminiModels(silent = false) {
+    const key = (LocalConfig.apiKey || '').trim();
+    if (!key) {
+      if (!silent) Host.options.onToast?.('Colle d’abord ta clé API Google AI Studio.', 'error');
+      return [];
+    }
+    UIState.loadingModels = true;
+    if (Host.mounted) render();
+
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}&pageSize=100`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error?.message || `Impossible de lister les modèles (${res.status})`);
+
+      const rawList = Array.isArray(data.models) ? data.models : [];
+      const usable = rawList
+        .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+        .map(m => {
+          const id = cleanModelId(m.name);
+          const ctx = m.inputTokenLimit ? ` • ${Math.round(m.inputTokenLimit / 1000)}k ctx` : '';
+          return {
+            id,
+            label: `${m.displayName || id} (${id})${ctx}`
+          };
+        })
+        .sort((a, b) => modelPriorityScore(b.id) - modelPriorityScore(a.id) || a.id.localeCompare(b.id));
+
+      UIState.liveGeminiModels = usable;
+      try { localStorage.setItem(GEMINI_MODELS_CACHE, JSON.stringify(usable)); } catch {}
+
+      if (usable.length > 0 && !usable.some(m => m.id === LocalConfig.model) && !UIState.customModelMode) {
+        LocalConfig.model = usable[0].id;
+        saveLocalConfig();
+      }
+      if (!silent) Host.options.onToast?.(`${usable.length} modèles Gemini détectés sur ta clé API !`, 'ok');
+      return usable;
+    } catch (err) {
+      if (!silent) Host.options.onToast?.(err.message, 'error');
+      return [];
+    } finally {
+      UIState.loadingModels = false;
+      if (Host.mounted) render();
+    }
+  }
+
+  function getProviderModelOptions() {
+    const prov = LocalConfig.provider;
+    if (prov === 'gemini' && UIState.liveGeminiModels.length > 0) {
+      const seen = new Set(UIState.liveGeminiModels.map(m => m.id));
+      const extras = PROVIDERS.gemini.models.filter(m => !seen.has(m.id));
+      return { live: UIState.liveGeminiModels, presets: extras };
+    }
+    return { live: [], presets: (PROVIDERS[prov] || PROVIDERS.gemini).models };
   }
 
   // --- STOCKAGE LOCAL INDEXEDDB ---
@@ -446,7 +531,7 @@
     if (State.history.length > 25) State.history = State.history.slice(0, 25);
   }
 
-  // --- EXTRACTION UNIVERSELLE DE FICHIERS (DOCX, PPTX, ODT, ODP, PDF, IMAGES, TXT) ---
+  // --- EXTRACTION UNIVERSELLE DE FICHIERS ---
   const FileExtractor = {
     async inflateRaw(bytes) {
       if (typeof DecompressionStream === 'undefined') throw new Error('Décompression ZIP non supportée par ce navigateur.');
@@ -492,8 +577,7 @@
     xmlToText(xml) {
       const doc = new DOMParser().parseFromString(xml, 'application/xml');
       const paras = Array.from(doc.getElementsByTagName('*')).filter(el => el.localName === 'p' || el.localName === 'h');
-      const lines = paras.map(p => (p.textContent || '').trim()).filter(Boolean);
-      return lines.join('\n');
+      return paras.map(p => (p.textContent || '').trim()).filter(Boolean).join('\n');
     },
     async blobToBase64(blob) {
       return new Promise((resolve, reject) => {
@@ -513,32 +597,26 @@
 
       if (ext === 'pdf' || mime === 'application/pdf') {
         if (blob.size > 18 * 1024 * 1024) throw new Error('PDF supérieur à 18 Mo : compresse-le ou découpe le chapitre.');
-        const base64 = await this.blobToBase64(blob);
-        return { name: fileName, mime: 'application/pdf', size: blob.size, kind: 'pdf', base64 };
+        return { name: fileName, mime: 'application/pdf', size: blob.size, kind: 'pdf', base64: await this.blobToBase64(blob) };
       }
       if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext) || mime.startsWith('image/')) {
         if (blob.size > 10 * 1024 * 1024) throw new Error('Image trop lourde (> 10 Mo).');
         const safeMime = mime.startsWith('image/') ? mime : `image/${ext === 'jpg' ? 'jpeg' : ext}`;
-        const base64 = await this.blobToBase64(blob);
-        return { name: fileName, mime: safeMime, size: blob.size, kind: 'image', base64 };
+        return { name: fileName, mime: safeMime, size: blob.size, kind: 'image', base64: await this.blobToBase64(blob) };
       }
       if (ext === 'docx') {
         const items = await this.readZipTexts(blob, /^word\/document\.xml$/i);
-        const text = items.map(i => this.xmlToText(i.xml)).join('\n\n');
-        return { name: fileName, mime: 'text/plain', size: blob.size, kind: 'text', text };
+        return { name: fileName, mime: 'text/plain', size: blob.size, kind: 'text', text: items.map(i => this.xmlToText(i.xml)).join('\n\n') };
       }
       if (ext === 'pptx') {
         const items = await this.readZipTexts(blob, /^ppt\/slides\/slide\d+\.xml$/i);
-        const text = items.map((it, idx) => `--- Diapositive ${idx + 1} ---\n${this.xmlToText(it.xml)}`).join('\n\n');
-        return { name: fileName, mime: 'text/plain', size: blob.size, kind: 'text', text };
+        return { name: fileName, mime: 'text/plain', size: blob.size, kind: 'text', text: items.map((it, idx) => `--- Diapositive ${idx + 1} ---\n${this.xmlToText(it.xml)}`).join('\n\n') };
       }
       if (ext === 'odt' || ext === 'odp') {
         const items = await this.readZipTexts(blob, /^content\.xml$/i);
-        const text = items.map(i => this.xmlToText(i.xml)).join('\n\n');
-        return { name: fileName, mime: 'text/plain', size: blob.size, kind: 'text', text };
+        return { name: fileName, mime: 'text/plain', size: blob.size, kind: 'text', text: items.map(i => this.xmlToText(i.xml)).join('\n\n') };
       }
-      const text = await blob.text();
-      return { name: fileName, mime: 'text/plain', size: blob.size, kind: 'text', text };
+      return { name: fileName, mime: 'text/plain', size: blob.size, kind: 'text', text: await blob.text() };
     }
   };
 
@@ -635,13 +713,10 @@
         await window.QCMModule.loadPayload({ banks: [normalized] }, { merge: true });
         Host.options.onUpdate?.(AIModule.getSummary());
         return true;
-      } catch {
-        return false;
-      }
+      } catch { return false; }
     },
     async gatherStudentContextForPlan() {
       const lines = [];
-      // 1. Analytique & Notes
       try {
         if (window.AnalyticsModule) {
           await window.AnalyticsModule.initSilent();
@@ -658,8 +733,6 @@
           }
         }
       } catch {}
-
-      // 2. Lacunes QCM
       try {
         if (window.QCMModule && typeof window.QCMModule.getPayload === 'function') {
           const qp = window.QCMModule.getPayload();
@@ -679,8 +752,6 @@
           if (weak.length > 0) lines.push('\nChapitres fragiles en QCM :\n- ' + weak.join('\n- '));
         }
       } catch {}
-
-      // 3. Emploi du temps à venir
       try {
         if (window.EDTModule) {
           const edt = await window.EDTModule.initSilent();
@@ -689,7 +760,6 @@
           }
         }
       } catch {}
-
       return lines.join('\n');
     },
     getWeakQcmQuestionsText() {
@@ -711,11 +781,10 @@
     }
   };
 
-  // --- MOTEUR MARKDOWN RICHE (SÉCURISÉ XSS) ---
+  // --- MOTEUR MARKDOWN RICHE ---
   function renderMarkdown(md) {
     const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
     let html = '', inCode = false, listType = '', tableRows = [];
-
     const flushList = () => { if (listType) { html += `</${listType}>`; listType = ''; } };
     const flushTable = () => {
       if (tableRows.length === 0) return;
@@ -731,40 +800,19 @@
       .replace(/\*([^*]+)\*/g, '<em>$1</em>');
 
     for (const line of lines) {
-      if (line.trim().startsWith('```')) {
-        flushList(); flushTable();
-        html += inCode ? '</code></pre>' : '<pre><code>';
-        inCode = !inCode;
-        continue;
-      }
+      if (line.trim().startsWith('```')) { flushList(); flushTable(); html += inCode ? '</code></pre>' : '<pre><code>'; inCode = !inCode; continue; }
       if (inCode) { html += esc(line) + '\n'; continue; }
-
-      if (/^\s*\|.+\|\s*$/.test(line)) {
-        flushList();
-        const cells = line.trim().slice(1, -1).split('|').map(c => c.trim());
-        tableRows.push(cells);
-        continue;
-      } else flushTable();
-
+      if (/^\s*\|.+\|\s*$/.test(line)) { flushList(); tableRows.push(line.trim().slice(1, -1).split('|').map(c => c.trim())); continue; }
+      else flushTable();
       if (!line.trim()) { flushList(); continue; }
       if (/^\s*---+\s*$/.test(line)) { flushList(); html += '<hr style="border:none;border-top:1px solid var(--a-bd);margin:1em 0;">'; continue; }
-
       const hm = line.match(/^(#{1,3})\s+(.*)$/);
       if (hm) { flushList(); html += `<h${hm[1].length}>${inline(hm[2])}</h${hm[1].length}>`; continue; }
       if (line.trim().startsWith('> ')) { flushList(); html += `<blockquote>${inline(line.trim().slice(2))}</blockquote>`; continue; }
-
       const ul = line.match(/^\s*[-*•]\s+(.*)$/);
-      if (ul) {
-        if (listType !== 'ul') { flushList(); html += '<ul>'; listType = 'ul'; }
-        html += `<li>${inline(ul[1])}</li>`;
-        continue;
-      }
+      if (ul) { if (listType !== 'ul') { flushList(); html += '<ul>'; listType = 'ul'; } html += `<li>${inline(ul[1])}</li>`; continue; }
       const ol = line.match(/^\s*\d+[.)]\s+(.*)$/);
-      if (ol) {
-        if (listType !== 'ol') { flushList(); html += '<ol>'; listType = 'ol'; }
-        html += `<li>${inline(ol[1])}</li>`;
-        continue;
-      }
+      if (ol) { if (listType !== 'ol') { flushList(); html += '<ol>'; listType = 'ol'; } html += `<li>${inline(ol[1])}</li>`; continue; }
       flushList();
       html += `<p>${inline(line)}</p>`;
     }
@@ -778,13 +826,12 @@
     const prov = LocalConfig.provider;
     const provMeta = PROVIDERS[prov] || PROVIDERS.gemini;
     const key = (LocalConfig.apiKey || '').trim();
-    const model = LocalConfig.model;
+    const model = cleanModelId(LocalConfig.model);
 
-    if (prov !== 'ollama' && !key) {
-      throw new Error('Renseigne ta clé API dans ⚙ Configuration IA (BYOK).');
-    }
+    if (prov !== 'ollama' && !key) throw new Error('Renseigne ta clé API dans ⚙ Config IA (BYOK).');
+    if (!model) throw new Error('Choisis ou saisis un ID de modèle dans ⚙ Config IA.');
     if (attachment && attachment.kind === 'pdf' && !provMeta.supportsPdf) {
-      throw new Error(`Le fournisseur ${prov} ne lit pas les PDF nativement. Sélectionne Google Gemini ou Anthropic Claude (ou importe un .docx/.pptx/.md).`);
+      throw new Error(`Le fournisseur ${prov} ne lit pas les PDF nativement. Sélectionne Google Gemini ou Claude.`);
     }
     if (attachment && attachment.kind === 'image' && !provMeta.supportsImage) {
       throw new Error(`Le fournisseur ${prov} ne lit pas les images directement. Sélectionne Gemini, OpenAI ou Claude.`);
@@ -793,7 +840,7 @@
     UIState.abortCtrl = new AbortController();
     const signal = UIState.abortCtrl.signal;
 
-    // 1. GOOGLE GEMINI (Texte + PDF + Images natifs)
+    // 1. GOOGLE GEMINI
     if (prov === 'gemini') {
       const sysMsg = messages.find(m => m.role === 'system')?.content || '';
       const nonSys = messages.filter(m => m.role !== 'system');
@@ -819,13 +866,18 @@
         }
       );
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error?.message || `Erreur Gemini (${res.status})`);
+      if (!res.ok) {
+        if (res.status === 404) {
+          throw new Error(`Le modèle « ${model} » n'est pas exposé sous cet ID sur ta clé API Gemini. Clique sur « ↻ Charger tous mes modèles » dans ⚙ Config IA pour afficher les IDs exacts disponibles.`);
+        }
+        throw new Error(data?.error?.message || `Erreur Gemini (${res.status})`);
+      }
       const txt = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
       if (!txt) throw new Error('Réponse vide reçue de Gemini.');
       return txt;
     }
 
-    // 2. ANTHROPIC CLAUDE (Texte + PDF + Images natifs côté navigateur)
+    // 2. ANTHROPIC CLAUDE
     if (prov === 'claude') {
       const sysMsg = messages.find(m => m.role === 'system')?.content || '';
       const nonSys = messages.filter(m => m.role !== 'system');
@@ -848,13 +900,7 @@
           'anthropic-version': '2023-06-01',
           'anthropic-dangerous-direct-browser-access': 'true'
         },
-        body: JSON.stringify({
-          model,
-          max_tokens: 4096,
-          temperature,
-          ...(sysMsg ? { system: sysMsg } : {}),
-          messages: claudeMsgs
-        })
+        body: JSON.stringify({ model, max_tokens: 4096, temperature, ...(sysMsg ? { system: sysMsg } : {}), messages: claudeMsgs })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error?.message || `Erreur Claude (${res.status})`);
@@ -863,7 +909,7 @@
       return txt;
     }
 
-    // 3. OPENAI / MISTRAL / OLLAMA (compatible OpenAI Chat Completions)
+    // 3. OPENAI / MISTRAL / OLLAMA
     const endpoint = prov === 'mistral'
       ? '[https://api.mistral.ai/v1/chat/completions](https://api.mistral.ai/v1/chat/completions)'
       : prov === 'ollama'
@@ -872,13 +918,7 @@
 
     const formattedMsgs = messages.map((m, idx) => {
       if (prov === 'openai' && attachment && attachment.kind === 'image' && idx === messages.length - 1 && m.role === 'user') {
-        return {
-          role: 'user',
-          content: [
-            { type: 'text', text: m.content },
-            { type: 'image_url', image_url: { url: `data:${attachment.mime};base64,${attachment.base64}` } }
-          ]
-        };
+        return { role: 'user', content: [{ type: 'text', text: m.content }, { type: 'image_url', image_url: { url: `data:${attachment.mime};base64,${attachment.base64}` } }] };
       }
       return { role: m.role, content: m.content };
     });
@@ -890,12 +930,7 @@
       method: 'POST',
       signal,
       headers,
-      body: JSON.stringify({
-        model,
-        messages: formattedMsgs,
-        temperature,
-        ...(jsonMode && prov !== 'ollama' ? { response_format: { type: 'json_object' } } : {})
-      })
+      body: JSON.stringify({ model, messages: formattedMsgs, temperature, ...(jsonMode && prov !== 'ollama' ? { response_format: { type: 'json_object' } } : {}) })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data?.error?.message || data?.message || `Erreur ${prov} (${res.status})`);
@@ -922,7 +957,6 @@
       if (el) el.textContent = `${UIState.elapsedSec}s`;
     }, 1000);
     render();
-
     try {
       await fn();
     } catch (err) {
@@ -949,7 +983,7 @@
     return { combinedText: parts.join('\n\n'), mediaAttachment };
   }
 
-  // --- ACTIONS DES 5 ATELIERS ---
+  // --- ACTIONS DES ATELIERS ---
   async function generateQcm(remediationMode = false) {
     const { combinedText, mediaAttachment } = remediationMode
       ? { combinedText: Bridges.getWeakQcmQuestionsText(), mediaAttachment: null }
@@ -961,7 +995,7 @@
     }
 
     await runWithStatus(remediationMode ? 'Création d’un QCM de remédiation ciblé…' : 'Génération de la banque QCM…', async () => {
-      const prompt = `${remediationMode ? 'Voici des questions où l’étudiant a fait des erreurs. Crée de NOUVELLES questions variantes pour tester et consolider exactement ces notions faibles.' : 'Crée un QCM universitaire rigoureux basé sur le cours fourni.'}
+      const prompt = `${remediationMode ? 'Voici des questions où l’étudiant a fait des erreurs. Crée de NOUVELLES questions variantes pour consolider exactement ces notions faibles.' : 'Crée un QCM universitaire rigoureux basé sur le cours fourni.'}
 Paramètres :
 - Nombre exact de questions : ${UIState.qcmCount}
 - Difficulté : ${UIState.qcmDiff}
@@ -992,8 +1026,7 @@ Réponds UNIQUEMENT en JSON valide respectant STRICTEMENT ce format :
     }
   ]
 }
-
-${combinedText ? `CONTENU SOURCE :\n${combinedText}` : 'Analyse intégralement le document joint.'}`;
+${combinedText ? `\nCONTENU SOURCE :\n${combinedText}` : '\nAnalyse intégralement le document joint.'}`;
 
       const raw = await callLLM([
         { role: 'system', content: `Tu es un professeur d'université expert en évaluation. ${profilePromptLine()}` },
@@ -1016,12 +1049,11 @@ ${combinedText ? `CONTENU SOURCE :\n${combinedText}` : 'Analyse intégralement l
       Host.options.onToast?.('Colle un cours ou attache un fichier en haut de la page.', 'error');
       return;
     }
-
     const fmt = UIState.studioFormat;
     await runWithStatus(fmt === 'flashcards' ? 'Génération des flashcards actives…' : 'Rédaction structurée en cours…', async () => {
       if (fmt === 'flashcards') {
         const raw = await callLLM([
-          { role: 'system', content: `Tu es un expert en sciences cognitives et répétition espacée (FSRS). Crée des flashcards atomiques (1 concept précis = 1 carte, zéro ambiguïté). ${profilePromptLine()}` },
+          { role: 'system', content: `Tu es un expert en sciences cognitives et répétition espacée (FSRS). Crée des flashcards atomiques (1 concept précis = 1 carte). ${profilePromptLine()}` },
           { role: 'user', content: `Génère ${UIState.studioCount} flashcards en JSON strict :
 { "cards": [ { "question": "...", "answer": "...", "hint": "indice court optionnel", "tags": ["tag1"] } ] }
 ${combinedText ? `\nCOURS :\n${combinedText}` : '\nAnalyse le document joint.'}` }
@@ -1037,8 +1069,8 @@ ${combinedText ? `\nCOURS :\n${combinedText}` : '\nAnalyse le document joint.'}`
         const instructions = fmt === 'summary'
           ? 'Construis une fiche de synthèse ultra-visuelle en Markdown comprenant : 1) Un plan hiérarchique complet, 2) Un tableau comparatif des concepts clés, 3) Les définitions/formules à savoir par cœur, 4) Les 5 points qui tombent toujours aux partiels.'
           : fmt === 'feynman'
-            ? 'Explique ce cours avec la méthode Feynman en Markdown : 1) Explication ultra-simple avec analogies concrètes du quotidien, 2) Passage progressif au vocabulaire universitaire rigoureux, 3) Les 3 erreurs de compréhension les plus fréquentes, 4) Un mini auto-test de 3 questions ouvertes.'
-            : 'Rédige une fiche de révision universitaire complète et parfaitement structurée en Markdown (titres #, ##, ###, définitions en gras, citations > pour les théorèmes/articles clés, listes claires, pièges d’examen et résumé express final).';
+            ? 'Explique ce cours avec la méthode Feynman en Markdown : 1) Explication ultra-simple avec analogies concrètes, 2) Passage progressif au vocabulaire universitaire rigoureux, 3) Les 3 erreurs de compréhension les plus fréquentes, 4) Un mini auto-test de 3 questions ouvertes.'
+            : 'Rédige une fiche de révision universitaire complète et structurée en Markdown (titres #, ##, ###, définitions en gras, citations > pour les théorèmes/articles clés, listes claires, pièges d’examen et résumé express final).';
 
         const md = await callLLM([
           { role: 'system', content: `Tu es un major de promo et pédagogue universitaire. ${profilePromptLine()}` },
@@ -1063,7 +1095,7 @@ ${combinedText ? `\nCOURS :\n${combinedText}` : '\nAnalyse le document joint.'}`
     await runWithStatus('Construction du rétro-planning interactif…', async () => {
       const todayIso = new Date().toISOString().slice(0, 10);
       const raw = await callLLM([
-        { role: 'system', content: `Tu es un coach méthodologique universitaire expert en répétition espacée (J+1, J+3, J+7) et entrelacement (interleaving). ${profilePromptLine()}` },
+        { role: 'system', content: `Tu es un coach méthodologique universitaire expert en répétition espacée (J+1, J+3, J+7) et entrelacement. ${profilePromptLine()}` },
         { role: 'user', content: `Date d'aujourd'hui : ${todayIso}.
 Date cible des partiels : ${UIState.planExamDate || 'Dans 14 jours'}.
 Temps disponible / jour : ${UIState.planHoursPerDay} heures.
@@ -1075,16 +1107,9 @@ Retourne UNIQUEMENT un JSON valide :
   "title": "Rétro-planning Partiels",
   "strategy": "2 phrases résumant la stratégie de priorisation.",
   "tasks": [
-    {
-      "date": "YYYY-MM-DD",
-      "dayLabel": "Jour 1 (ex: Ven 26 déc)",
-      "subject": "Nom matière",
-      "title": "Action concrète (ex: Fiche + 15 QCM Chapitre 1)",
-      "durationMin": 60,
-      "priority": "haute | moyenne | revision"
-    }
+    { "date": "YYYY-MM-DD", "dayLabel": "Jour 1", "subject": "Matière", "title": "Action concrète", "durationMin": 60, "priority": "haute | moyenne | revision" }
   ],
-  "markdown": "Version Markdown complète et détaillée du planning jour par jour avec conseils de pauses."
+  "markdown": "Version Markdown complète et détaillée du planning jour par jour."
 }
 Génère entre 10 et 24 tâches concrètes bien réparties jusqu'à la date d'examen.` }
       ], { jsonMode: true, temperature: 0.45 });
@@ -1134,19 +1159,16 @@ Génère entre 10 et 24 tâches concrètes bien réparties jusqu'à la date d'ex
     }
 
     const modePrompts = {
-      socratic: 'Tu es un tuteur socratique universitaire. Pose UNE seule question précise à la fois. Ne donne pas la réponse trop vite : évalue la réponse de l’étudiant, pointe les "illusions de savoir" (s’il se dit sûr mais se trompe), donne un indice ciblé si besoin, puis enchaîne.',
-      oral: 'Tu es un examinateur de colle / examen oral universitaire. Pose des questions exigeantes, rebondis sur les imprécisions de vocabulaire, demande des définitions et des exemples précis. Reste professionnel et concis.',
-      feynman: 'Tu joues le rôle d’un étudiant curieux qui découvre le sujet (Méthode Feynman). Demande à l’utilisateur de t’expliquer le concept simplement, puis pose des questions naïves mais pertinentes sur les zones floues ou le jargon non expliqué.'
+      socratic: 'Tu es un tuteur socratique universitaire. Pose UNE seule question précise à la fois. Évalue la réponse de l’étudiant, pointe les "illusions de savoir" (s’il se dit sûr mais se trompe), donne un indice ciblé si besoin, puis enchaîne.',
+      oral: 'Tu es un examinateur de colle / examen oral universitaire. Pose des questions exigeantes, rebondis sur les imprécisions de vocabulaire, demande des définitions et des exemples précis.',
+      feynman: 'Tu joues le rôle d’un étudiant curieux (Méthode Feynman). Demande à l’utilisateur de t’expliquer le concept simplement, puis pose des questions naïves mais pertinentes sur les zones floues.'
     };
 
     await runWithStatus('Le tuteur prépare sa réponse…', async () => {
       const sys = `${modePrompts[UIState.tutorMode]} ${profilePromptLine()} Limite chaque réponse à 8-10 lignes maximum.\n${combinedText ? `\nCOURS DE RÉFÉRENCE :\n${combinedText.slice(0, 14000)}` : '\nAppuie-toi sur le document joint.'}`;
       const historyMsgs = UIState.tutorMessages.length === 0
         ? [{ role: 'user', content: 'Démarre la séance maintenant avec ta première question.' }]
-        : UIState.tutorMessages.map(m => ({
-            role: m.role,
-            content: m.confidence ? `[Confiance déclarée : ${m.confidence}]\n${m.content}` : m.content
-          }));
+        : UIState.tutorMessages.map(m => ({ role: m.role, content: m.confidence ? `[Confiance déclarée : ${m.confidence}]\n${m.content}` : m.content }));
 
       const reply = await callLLM([{ role: 'system', content: sys }, ...historyMsgs], {
         jsonMode: false,
@@ -1167,12 +1189,12 @@ Génère entre 10 et 24 tâches concrètes bien réparties jusqu'à la date d'ex
   }
 
   async function generateTutorReport() {
-    if (UIState.tutorMessages.length < 2) { Host.options.onToast?.('Fais au moins un échange avant de demander le bilan.', 'info'); return; }
+    if (UIState.tutorMessages.length < 2) { Host.options.onToast?.('Fais au moins un échange avant le bilan.', 'info'); return; }
     await runWithStatus('Rédaction du bilan de séance…', async () => {
       const transcript = UIState.tutorMessages.map(m => `${m.role === 'user' ? 'ÉTUDIANT' : 'TUTEUR'}${m.confidence ? ` (${m.confidence})` : ''} : ${m.content}`).join('\n\n');
       const md = await callLLM([
-        { role: 'system', content: `Tu es un examinateur universitaire. Rédige un bilan pédagogique structuré en Markdown (Note estimée /20, Notions maîtrisées, Illusions de savoir détectées, Points à retravailler). ${profilePromptLine()}` },
-        { role: 'user', content: `Voici la transcription de la séance :\n\n${transcript}` }
+        { role: 'system', content: `Tu es un examinateur universitaire. Rédige un bilan pédagogique en Markdown (Note estimée /20, Notions maîtrisées, Illusions de savoir détectées, Points à retravailler). ${profilePromptLine()}` },
+        { role: 'user', content: `Transcription :\n\n${transcript}` }
       ], { jsonMode: false, temperature: 0.35 });
       UIState.tutorReportMd = md.trim();
       pushHistory('sheet', 'Bilan Tuteur Oral', `Séance de ${UIState.tutorMessages.length} échanges`, { title: 'Bilan_Tuteur_Oral', md: UIState.tutorReportMd });
@@ -1207,7 +1229,7 @@ Retourne UNIQUEMENT un JSON valide :
   ],
   "strengths": ["Point fort 1", "Point fort 2"],
   "gaps": ["Erreur ou oubli 1", "Erreur ou oubli 2"],
-  "rewriteSuggestion": "Exemple concret de reformulation améliorée d'un passage clé ou d'un plan corrigé en Markdown."
+  "rewriteSuggestion": "Exemple concret de reformulation améliorée ou de plan corrigé en Markdown."
 }` }
       ], { jsonMode: true, temperature: 0.3, attachment: mediaAttachment });
 
@@ -1229,14 +1251,7 @@ Retourne UNIQUEMENT un JSON valide :
       const endMin = startH * 60 + (Number(t.durationMin) || 45);
       const eh = String(Math.min(23, Math.floor(endMin / 60))).padStart(2, '0');
       const em = String(endMin % 60).padStart(2, '0');
-      lines.push(
-        'BEGIN:VEVENT',
-        `UID:centralstud-ai-${i}-${Date.now()}@centralstud`,
-        `DTSTART:${d}T${String(startH).padStart(2, '0')}0000`,
-        `DTEND:${d}T${eh}${em}00`,
-        `SUMMARY:[Révision] ${t.subject} — ${t.title}`,
-        'END:VEVENT'
-      );
+      lines.push('BEGIN:VEVENT', `UID:centralstud-ai-${i}-${Date.now()}@centralstud`, `DTSTART:${d}T180000`, `DTEND:${d}T${eh}${em}00`, `SUMMARY:[Révision] ${t.subject} — ${t.title}`, 'END:VEVENT');
     });
     lines.push('END:VCALENDAR');
     downloadFile('planning-revisions-centralstud.ics', lines.join('\r\n'), 'text/calendar;charset=utf-8');
@@ -1299,6 +1314,9 @@ Retourne UNIQUEMENT un JSON valide :
     const okCfg = isConfigured();
     const provInfo = PROVIDERS[LocalConfig.provider] || PROVIDERS.gemini;
     const showCfg = UIState.showSettings || !okCfg;
+    const { live, presets } = getProviderModelOptions();
+    const allKnownIds = new Set([...live, ...presets].map(m => m.id));
+    const isCustomSelected = UIState.customModelMode || (LocalConfig.model && !allKnownIds.has(LocalConfig.model));
 
     let html = `
       <div class="ai2-card" style="padding:0.8rem 1rem;">
@@ -1338,8 +1356,8 @@ Retourne UNIQUEMENT un JSON valide :
         <div class="ai2-card">
           <div class="ai2-btw" style="margin-bottom:0.8rem;">
             <div>
-              <strong style="font-size:0.96rem;">Configuration IA (BYOK — 100 % local sur cet appareil)</strong>
-              <div class="ai2-mut">Ta clé n'est jamais envoyée dans Supabase. Gemini & Claude lisent aussi tes PDF et photos de tableau.</div>
+              <strong style="font-size:0.96rem;">Configuration IA (BYOK — Tous modèles Gemini & Multi-fournisseurs)</strong>
+              <div class="ai2-mut">Ta clé reste uniquement sur cet appareil. Clique sur <strong>↻ Charger tous mes modèles</strong> pour récupérer en direct chaque modèle ouvert sur ta clé Google AI Studio.</div>
             </div>
             <a href="${esc(provInfo.helpUrl)}" target="_blank" rel="noopener noreferrer" class="ai2-btn ai2-btn-sm">Obtenir une clé ↗</a>
           </div>
@@ -1351,9 +1369,19 @@ Retourne UNIQUEMENT un JSON valide :
               </select>
             </div>
             <div>
-              <label class="ai2-lbl">Modèle</label>
+              <label class="ai2-lbl">Modèle ${LocalConfig.provider === 'gemini' && live.length > 0 ? `(${live.length} détectés sur ta clé)` : ''}</label>
               <select class="ai2-sel" id="ai2-model">
-                ${provInfo.models.map(m => `<option value="${esc(m.id)}" ${m.id === LocalConfig.model ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
+                ${live.length > 0 ? `
+                  <optgroup label="Modèles actifs sur ta clé API Google (${live.length})">
+                    ${live.map(m => `<option value="${esc(m.id)}" ${!isCustomSelected && m.id === LocalConfig.model ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
+                  </optgroup>
+                ` : ''}
+                ${presets.length > 0 ? `
+                  <optgroup label="${live.length > 0 ? 'Autres présélections (Helium, Neon, Argon, Carbon…)' : 'Modèles présélectionnés'}">
+                    ${presets.map(m => `<option value="${esc(m.id)}" ${!isCustomSelected && m.id === LocalConfig.model ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
+                  </optgroup>
+                ` : ''}
+                <option value="__custom__" ${isCustomSelected ? 'selected' : ''}>✎ Saisir un ID de modèle personnalisé…</option>
               </select>
             </div>
             <div>
@@ -1363,6 +1391,14 @@ Retourne UNIQUEMENT un JSON valide :
                 : `<input type="password" class="ai2-in" id="ai2-key" value="${esc(LocalConfig.apiKey)}" placeholder="${esc(provInfo.keyHint)}">`}
             </div>
           </div>
+
+          ${isCustomSelected ? `
+            <div style="margin-bottom:0.75rem;">
+              <label class="ai2-lbl">ID exact du modèle API (ex : <code>gemini-helium</code>, <code>gemini-neon</code>, <code>gemini-3.5-pro-preview</code>…)</label>
+              <input type="text" class="ai2-in" id="ai2-custom-model" value="${esc(LocalConfig.model)}" placeholder="Tape l'identifiant exact du modèle…">
+            </div>
+          ` : ''}
+
           <div class="ai2-g3" style="margin-bottom:0.85rem;">
             <div>
               <label class="ai2-lbl">Niveau d'études</label>
@@ -1381,6 +1417,11 @@ Retourne UNIQUEMENT un JSON valide :
           </div>
           <div class="ai2-row">
             <button type="button" class="ai2-btn ai2-btn-pri ai2-btn-sm" id="ai2-save-cfg">Enregistrer</button>
+            ${LocalConfig.provider === 'gemini' ? `
+              <button type="button" class="ai2-btn ai2-btn-ok ai2-btn-sm" id="ai2-fetch-models" ${UIState.loadingModels ? 'disabled' : ''}>
+                ${UIState.loadingModels ? '⏳ Chargement…' : '↻ Charger tous mes modèles Gemini'}
+              </button>
+            ` : ''}
             <button type="button" class="ai2-btn ai2-btn-sm" id="ai2-test-cfg" ${UIState.busy ? 'disabled' : ''}>Tester la connexion</button>
             ${LocalConfig.apiKey ? `<button type="button" class="ai2-btn ai2-btn-err ai2-btn-sm" id="ai2-wipe-key">Effacer la clé</button>` : ''}
           </div>
@@ -1482,7 +1523,7 @@ Retourne UNIQUEMENT un JSON valide :
               : `<div style="display:flex;align-items:flex-end;"><span class="ai2-mut">Rendu visuel + sauvegarde directe dans ta matière.</span></div>`}
           </div>
           <label class="ai2-lbl">Texte du cours (optionnel si document attaché en haut)</label>
-          <textarea class="ai2-ta" id="ai2-s-src" placeholder="Colle ton cours ou laisse vide si tu utilises le fichier PDF/Word/Diapo chargé au-dessus…">${esc(UIState.studioSource)}</textarea>
+          <textarea class="ai2-ta" id="ai2-s-src" placeholder="Colle ton cours ou laisse vide si tu utilises le fichier chargé au-dessus…">${esc(UIState.studioSource)}</textarea>
           <div class="ai2-btw" style="margin-top:0.8rem;">
             <span class="ai2-mut">Adapté automatiquement au niveau <strong>${esc(LocalConfig.level)}</strong>.</span>
             <button type="button" class="ai2-btn ai2-btn-pri" id="ai2-s-run" ${UIState.busy ? 'disabled' : ''}>✦ Générer</button>
@@ -1700,7 +1741,7 @@ Retourne UNIQUEMENT un JSON valide :
             </div>
           </div>
           <label class="ai2-lbl">Ta copie, ton introduction ou ton plan détaillé</label>
-          <textarea class="ai2-ta" id="ai2-e-text" style="min-height:175px;" placeholder="Rédige ou colle ta réponse ici… (Tu peux aussi charger ton cours de référence en haut pour une correction fidèle à ton prof)">${esc(UIState.essayText)}</textarea>
+          <textarea class="ai2-ta" id="ai2-e-text" style="min-height:175px;" placeholder="Rédige ou colle ta réponse ici…">${esc(UIState.essayText)}</textarea>
           <div class="ai2-btw" style="margin-top:0.8rem;">
             <span class="ai2-mut">${UIState.essayText.trim().split(/\s+/).filter(Boolean).length} mots</span>
             <button type="button" class="ai2-btn ai2-btn-pri" id="ai2-e-run" ${UIState.busy ? 'disabled' : ''}>✦ Corriger ma copie</button>
@@ -1797,51 +1838,89 @@ Retourne UNIQUEMENT un JSON valide :
     r.querySelector('#ai2-toggle-cfg')?.addEventListener('click', () => { UIState.showSettings = !UIState.showSettings; render(); });
     r.querySelector('#ai2-abort')?.addEventListener('click', () => { UIState.abortCtrl?.abort(); });
 
-    // Config BYOK
+    // Config BYOK & Détection de modèles Gemini
     r.querySelector('#ai2-prov')?.addEventListener('change', (e) => {
       LocalConfig.provider = e.target.value;
-      LocalConfig.model = PROVIDERS[LocalConfig.provider].models[0].id;
+      UIState.customModelMode = false;
+      const opts = getProviderModelOptions();
+      LocalConfig.model = (opts.live[0] || opts.presets[0])?.id || '';
       saveLocalConfig();
       render();
     });
-    r.querySelector('#ai2-model')?.addEventListener('change', (e) => { LocalConfig.model = e.target.value; saveLocalConfig(); });
+    r.querySelector('#ai2-model')?.addEventListener('change', (e) => {
+      if (e.target.value === '__custom__') {
+        UIState.customModelMode = true;
+      } else {
+        UIState.customModelMode = false;
+        LocalConfig.model = cleanModelId(e.target.value);
+        saveLocalConfig();
+      }
+      render();
+    });
+    r.querySelector('#ai2-custom-model')?.addEventListener('input', (e) => {
+      LocalConfig.model = cleanModelId(e.target.value);
+      saveLocalConfig();
+    });
     r.querySelector('#ai2-level')?.addEventListener('change', (e) => { LocalConfig.level = e.target.value; saveLocalConfig(); });
     r.querySelector('#ai2-major')?.addEventListener('input', (e) => { LocalConfig.major = e.target.value; });
     r.querySelector('#ai2-temp')?.addEventListener('input', (e) => { LocalConfig.temperature = Number(e.target.value); });
-    r.querySelector('#ai2-save-cfg')?.addEventListener('click', () => {
+
+    r.querySelector('#ai2-fetch-models')?.addEventListener('click', async () => {
+      const k = r.querySelector('#ai2-key');
+      if (k) { LocalConfig.apiKey = k.value.trim(); saveLocalConfig(); }
+      await fetchGeminiModels(false);
+    });
+
+    r.querySelector('#ai2-save-cfg')?.addEventListener('click', async () => {
       const k = r.querySelector('#ai2-key');
       const o = r.querySelector('#ai2-ollama-url');
+      const cm = r.querySelector('#ai2-custom-model');
       if (k) LocalConfig.apiKey = k.value.trim();
       if (o) LocalConfig.ollamaUrl = o.value.trim();
+      if (cm && cm.value.trim()) LocalConfig.model = cleanModelId(cm.value);
       saveLocalConfig();
+      if (LocalConfig.provider === 'gemini' && LocalConfig.apiKey && UIState.liveGeminiModels.length === 0) {
+        await fetchGeminiModels(true);
+      }
       UIState.showSettings = false;
-      Host.options.onToast?.('Configuration IA enregistrée en local.', 'ok');
+      Host.options.onToast?.(`Configuration enregistrée (${LocalConfig.model}).`, 'ok');
       render();
     });
-    r.querySelector('#ai2-wipe-key')?.addEventListener('click', () => { LocalConfig.apiKey = ''; saveLocalConfig(); render(); });
+
+    r.querySelector('#ai2-wipe-key')?.addEventListener('click', () => {
+      LocalConfig.apiKey = '';
+      UIState.liveGeminiModels = [];
+      try { localStorage.removeItem(GEMINI_MODELS_CACHE); } catch {}
+      saveLocalConfig();
+      render();
+    });
+
     r.querySelector('#ai2-test-cfg')?.addEventListener('click', async () => {
       const k = r.querySelector('#ai2-key');
       const o = r.querySelector('#ai2-ollama-url');
+      const cm = r.querySelector('#ai2-custom-model');
       if (k) LocalConfig.apiKey = k.value.trim();
       if (o) LocalConfig.ollamaUrl = o.value.trim();
+      if (cm && cm.value.trim()) LocalConfig.model = cleanModelId(cm.value);
       saveLocalConfig();
-      await runWithStatus(`Test de connexion (${LocalConfig.provider})…`, async () => {
+      if (LocalConfig.provider === 'gemini' && LocalConfig.apiKey) {
+        await fetchGeminiModels(true);
+      }
+      await runWithStatus(`Test de connexion (${LocalConfig.model})…`, async () => {
         await callLLM([{ role: 'user', content: 'Réponds uniquement par OK.' }], { temperature: 0 });
         UIState.showSettings = false;
         Host.options.onToast?.(`Connexion réussie avec ${LocalConfig.model} !`, 'ok');
       });
     });
 
-    // Barre document multimodal partagée
+    // Barre document multimodal
     const loadFileObj = async (file) => {
       if (!file) return;
       try {
         UIState.attachedDoc = await FileExtractor.prepare(file, file.name, file.type);
         Host.options.onToast?.(`Document « ${file.name} » prêt pour l’IA !`, 'ok');
         render();
-      } catch (err) {
-        Host.options.onToast?.(err.message, 'error');
-      }
+      } catch (err) { Host.options.onToast?.(err.message, 'error'); }
     };
     r.querySelector('#ai2-file-in')?.addEventListener('change', (e) => loadFileObj(e.target.files?.[0]));
     r.querySelector('#ai2-clear-doc')?.addEventListener('click', () => { UIState.attachedDoc = null; render(); });
@@ -1852,9 +1931,7 @@ Retourne UNIQUEMENT un JSON valide :
         UIState.attachedDoc = await Bridges.readCourseFile(id);
         Host.options.onToast?.(`Cours « ${UIState.attachedDoc.name} » chargé !`, 'ok');
         render();
-      } catch (err) {
-        Host.options.onToast?.(err.message, 'error');
-      }
+      } catch (err) { Host.options.onToast?.(err.message, 'error'); }
     });
     const docbar = r.querySelector('#ai2-docbar');
     if (docbar) {
@@ -1891,7 +1968,7 @@ Retourne UNIQUEMENT un JSON valide :
       downloadFile(`${slug}.json`, JSON.stringify(State.lastQcmBank, null, 2), 'application/json');
     });
 
-    // Studio Fiches & Flashcards
+    // Studio
     r.querySelector('#ai2-s-fmt')?.addEventListener('change', e => { UIState.studioFormat = e.target.value; render(); });
     r.querySelector('#ai2-s-title')?.addEventListener('input', e => { UIState.studioTitle = e.target.value; });
     r.querySelector('#ai2-s-cnt')?.addEventListener('change', e => { UIState.studioCount = Math.max(4, Math.min(35, Number(e.target.value) || 12)); });
@@ -1906,7 +1983,6 @@ Retourne UNIQUEMENT un JSON valide :
       const fn = await Bridges.saveMarkdownToCourses(State.lastSheetTitle, State.lastSheetMd, UIState.studioSaveSubId, UIState.studioSaveChId);
       Host.options.onToast?.(`Enregistré dans Matières & Cours (${fn}) !`, 'ok');
     });
-    // Flashcards
     const flipFc = () => { UIState.fcFlipped = !UIState.fcFlipped; render(); };
     r.querySelector('#ai2-fc-card')?.addEventListener('click', flipFc);
     r.querySelector('#ai2-fc-flip')?.addEventListener('click', flipFc);
@@ -1942,7 +2018,7 @@ Retourne UNIQUEMENT un JSON valide :
       if (tk) { tk.done = cb.checked; await Storage.save(); Host.options.onUpdate?.(AIModule.getSummary()); render(); }
     }));
 
-    // Tuteur & Vocal
+    // Tuteur
     r.querySelector('#ai2-tu-mode')?.addEventListener('change', e => { UIState.tutorMode = e.target.value; });
     r.querySelector('#ai2-tu-tts')?.addEventListener('change', e => { UIState.tutorVoiceOut = e.target.checked; });
     r.querySelector('#ai2-tu-ctx')?.addEventListener('input', e => { UIState.tutorContext = e.target.value; });
@@ -2031,6 +2107,10 @@ Retourne UNIQUEMENT un JSON valide :
       Host.rootEl = wrap;
       Host.mounted = true;
       render();
+
+      if (LocalConfig.provider === 'gemini' && LocalConfig.apiKey && UIState.liveGeminiModels.length === 0) {
+        fetchGeminiModels(true);
+      }
       return this;
     },
 
