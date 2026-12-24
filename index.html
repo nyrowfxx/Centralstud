@@ -43,26 +43,27 @@
     .nav-sec { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.09em; color: #64748b; padding: 0.85rem 0.65rem 0.35rem; text-transform: uppercase; }
     .nav-item {
       width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem;
-      padding: 0.62rem 0.75rem; border-radius: 11px; border: 1px solid transparent;
-      background: transparent; color: var(--text-sec); font-family: inherit; font-size: 0.88rem; font-weight: 600;
-      cursor: pointer; text-align: left; transition: all 0.15s; margin-bottom: 0.2rem;
+      padding: 0.6rem 0.75rem; border-radius: 11px; border: 1px solid transparent;
+      background: transparent; color: var(--text-sec); font-family: inherit; font-size: 0.87rem; font-weight: 600;
+      cursor: pointer; text-align: left; transition: all 0.15s; margin-bottom: 0.18rem;
     }
     .nav-item:hover { background: rgba(56, 189, 248, 0.08); color: var(--text); }
     .nav-item.active { background: var(--primary-soft); border-color: var(--border-glow); color: var(--text); }
     .nav-left { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
     .nav-item svg { width: 17px; height: 17px; flex-shrink: 0; }
-    .pill { font-size: 0.68rem; font-weight: 700; padding: 0.14rem 0.48rem; border-radius: 999px; background: var(--ok-soft); color: #6ee7b7; border: 1px solid rgba(52,211,153,0.35); }
+    .pill { font-size: 0.67rem; font-weight: 700; padding: 0.14rem 0.48rem; border-radius: 999px; background: var(--ok-soft); color: #6ee7b7; border: 1px solid rgba(52,211,153,0.35); }
     .pill-live { background: var(--primary-soft); color: #7dd3fc; border-color: var(--border-glow); }
 
     .sidebar-foot { margin-top: auto; padding-top: 0.85rem; border-top: 1px solid var(--border); }
     .local-card {
       margin-top: 0.55rem; padding: 0.65rem 0.75rem; border-radius: 12px;
       border: 1px solid var(--border); background: var(--surface-alt);
-      display: flex; align-items: center; gap: 0.65rem;
+      display: flex; align-items: center; gap: 0.65rem; cursor: pointer; transition: border-color 0.15s;
     }
+    .local-card:hover { border-color: var(--border-glow); }
     .avatar {
       width: 34px; height: 34px; border-radius: 9px; background: rgba(56, 189, 248, 0.16);
-      color: var(--primary); font-weight: 800; font-size: 0.8rem; display: flex; align-items: center; justify-content: center;
+      color: var(--primary); font-weight: 800; font-size: 0.8rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
     }
 
     .main { display: flex; flex-direction: column; min-width: 0; }
@@ -73,11 +74,15 @@
       background: rgba(7, 13, 25, 0.78); backdrop-filter: blur(14px);
     }
     .topbar h1 { margin: 0; font-size: 1.15rem; font-weight: 700; }
-    .top-right { display: flex; align-items: center; gap: 0.65rem; }
+    .top-right { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
     .mode-pill {
       display: inline-flex; align-items: center; gap: 0.45rem;
       padding: 0.35rem 0.78rem; border-radius: 999px; font-size: 0.78rem; font-weight: 700;
       background: rgba(245, 158, 11, 0.12); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.32);
+      cursor: pointer;
+    }
+    .mode-pill.cloud {
+      background: var(--ok-soft); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.38);
     }
     .menu-btn {
       display: none; background: var(--surface); border: 1px solid var(--border); color: var(--text);
@@ -86,21 +91,36 @@
 
     .content { padding: 1.4rem 1.6rem 2.5rem; max-width: 1380px; width: 100%; margin: 0 auto; }
 
-    .dash-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+    .dash-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
     .card {
       background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
       padding: 1.25rem; backdrop-filter: blur(16px); display: flex; flex-direction: column;
     }
     .card h2 { margin: 0 0 0.45rem; font-size: 1.05rem; }
-    .muted { color: var(--text-sec); font-size: 0.88rem; margin: 0 0 0.95rem; line-height: 1.45; }
+    .muted { color: var(--text-sec); font-size: 0.87rem; margin: 0 0 0.9rem; line-height: 1.45; }
     .card-foot { margin-top: auto; }
+
     .btn {
-      display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.5rem 0.95rem;
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.42rem; padding: 0.48rem 0.92rem;
       border-radius: 10px; border: 1px solid var(--border); background: var(--surface-alt);
-      color: var(--text); font-family: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer;
+      color: var(--text); font-family: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
     }
-    .btn:hover { border-color: var(--border-glow); background: var(--primary-soft); }
+    .btn:hover:not(:disabled) { border-color: var(--border-glow); background: var(--primary-soft); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-primary { background: linear-gradient(135deg, #4b8bff, #2563eb); border-color: rgba(147,197,253,0.35); color: #fff; }
+    .btn-danger { background: rgba(244, 63, 94, 0.15); border-color: rgba(251, 113, 133, 0.4); color: #fda4af; }
+    .btn-sm { padding: 0.32rem 0.72rem; font-size: 0.79rem; }
+
+    .input {
+      width: 100%; min-height: 38px; padding: 0.48rem 0.75rem;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: rgba(7, 13, 25, 0.82); color: var(--text);
+      font-family: inherit; font-size: 0.88rem; margin-bottom: 0.7rem;
+    }
+    .input:focus { outline: none; border-color: var(--primary); }
+    .label { display: block; font-size: 0.79rem; font-weight: 600; color: #cbd5e1; margin-bottom: 0.3rem; }
+    .row { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; }
+    .between { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
     .placeholder { text-align: center; padding: 3rem 1.5rem; max-width: 640px; margin: 2rem auto; }
     .code-box {
       font-family: ui-monospace, monospace; font-size: 0.82rem; color: var(--text-sec);
@@ -111,15 +131,21 @@
       border: 1px solid rgba(251, 191, 36, 0.32); border-radius: 16px; background: var(--surface);
     }
     .err-box code { color: var(--primary); }
-
-    @media (max-width: 1080px) {
-      .dash-grid { grid-template-columns: 1fr; }
+    .toast {
+      position: fixed; bottom: 1.25rem; right: 1.25rem; z-index: 10002;
+      padding: 0.68rem 1rem; border-radius: 12px; background: #0f172a;
+      border: 1px solid var(--border-glow); color: #fff; font-size: 0.84rem; font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
     }
+    .toast.error { border-color: rgba(251, 113, 133, 0.6); color: #fda4af; }
+    .toast.ok { border-color: rgba(52, 211, 153, 0.6); color: #6ee7b7; }
+
     @media (max-width: 900px) {
       .app { grid-template-columns: 1fr; }
       .sidebar { position: fixed; left: -280px; top: 0; bottom: 0; width: 265px; z-index: 100; transition: left 0.2s; }
       .sidebar.open { left: 0; }
       .menu-btn { display: inline-flex; }
+      .dash-grid { grid-template-columns: 1fr; }
       .content { padding: 1rem; }
     }
   </style>
@@ -133,7 +159,7 @@
         </div>
         <div>
           <div class="brand-name">Centralstud</div>
-          <div class="brand-ver">v0.4 • QCM, EDT & Cours</div>
+          <div class="brand-ver">v0.5 • Cloud & Mail</div>
         </div>
       </div>
 
@@ -166,6 +192,13 @@
         </span>
         <span class="pill">Actif</span>
       </button>
+      <button class="nav-item" data-view="mail">
+        <span class="nav-left">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+          Mail Fac
+        </span>
+        <span class="pill pill-live">Nouveau</span>
+      </button>
       <button class="nav-item" data-view="fsrs">
         <span class="nav-left">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
@@ -191,14 +224,14 @@
         <button class="nav-item" data-view="settings">
           <span class="nav-left">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-            Paramètres & Cloud
+            Compte & Cloud
           </span>
         </button>
-        <div class="local-card">
-          <div class="avatar">LC</div>
-          <div>
-            <div style="font-size:0.82rem;font-weight:700;">Session Locale</div>
-            <div style="font-size:0.72rem;color:var(--text-sec);">Local-First (hors ligne)</div>
+        <div class="local-card" id="user-card" title="Gérer mon compte Supabase">
+          <div class="avatar" id="user-avatar">LC</div>
+          <div style="min-width:0;">
+            <div id="user-label" style="font-size:0.82rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Session Locale</div>
+            <div id="user-sub" style="font-size:0.71rem;color:var(--text-sec);">Cliquer pour se connecter</div>
           </div>
         </div>
       </div>
@@ -211,7 +244,8 @@
           <h1 id="page-title">Vue d'ensemble</h1>
         </div>
         <div class="top-right">
-          <span class="mode-pill">● Mode Local</span>
+          <button type="button" class="btn btn-sm" id="top-sync-btn" style="display:none;">↻ Synchroniser</button>
+          <button type="button" class="mode-pill" id="top-mode-pill">● Mode Local</button>
         </div>
       </header>
 
@@ -219,22 +253,48 @@
     </main>
   </div>
 
-  <!-- Modules Centralstud -->
+  <div id="toast-root"></div>
+
+  <!-- SDK officiel Supabase + Modules Centralstud -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./qcm-module.js"></script>
   <script src="./edt-module.js"></script>
   <script src="./courses-module.js"></script>
+  <script src="./mail-module.js"></script>
 
   <script>
     (function () {
+      // === CONFIGURATION SUPABASE ===
+      // Remplis ces deux valeurs avec ta Project URL (https://xxxxx.supabase.co)
+      // et ta Publishable Key (sb_publishable_...) — JAMAIS la Secret Key !
+      const DEFAULT_SUPABASE_URL = '';
+      const DEFAULT_SUPABASE_PUBLISHABLE_KEY = '';
+      const DEFAULT_MAIL_DOMAIN = 'mail.centralstud.fr';
+
+      const CFG_KEY = 'centralstud_cloud_cfg_v1';
       const TITLES = {
         overview: "Vue d'ensemble",
         qcm: "QCM & Examens",
         edt: "Emploi du temps ENT",
         subjects: "Matières & Cours",
+        mail: "Boîte Mail Universitaire",
         fsrs: "Révision FSRS",
         analytics: "Analytique & Notes",
         deepwork: "Deep Work",
-        settings: "Paramètres & Cloud"
+        settings: "Compte & Synchronisation Cloud"
+      };
+
+      const Cloud = {
+        client: null,
+        user: null,
+        lastSyncAt: null,
+        syncing: false,
+        syncTimer: null,
+        cfg: {
+          url: DEFAULT_SUPABASE_URL,
+          anonKey: DEFAULT_SUPABASE_PUBLISHABLE_KEY,
+          mailDomain: DEFAULT_MAIL_DOMAIN
+        }
       };
 
       let currentView = 'overview';
@@ -242,26 +302,277 @@
       const titleEl = document.getElementById('page-title');
       const sidebar = document.getElementById('sidebar');
 
+      function showToast(msg, type = 'info') {
+        const el = document.getElementById('toast-root');
+        el.innerHTML = `<div class="toast ${type}">${msg}</div>`;
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => { el.innerHTML = ''; }, 3200);
+      }
+
+      function loadCloudConfig() {
+        try {
+          const raw = localStorage.getItem(CFG_KEY);
+          if (raw) {
+            const p = JSON.parse(raw);
+            Cloud.cfg.url = DEFAULT_SUPABASE_URL || p.url || '';
+            Cloud.cfg.anonKey = DEFAULT_SUPABASE_PUBLISHABLE_KEY || p.anonKey || '';
+            Cloud.cfg.mailDomain = p.mailDomain || DEFAULT_MAIL_DOMAIN;
+          }
+        } catch {}
+      }
+
+      function saveCloudConfig(url, anonKey, mailDomain) {
+        Cloud.cfg = {
+          url: (url || '').trim().replace(/\/+$/, ''),
+          anonKey: (anonKey || '').trim(),
+          mailDomain: (mailDomain || DEFAULT_MAIL_DOMAIN).trim()
+        };
+        localStorage.setItem(CFG_KEY, JSON.stringify(Cloud.cfg));
+        initSupabaseClient();
+      }
+
+      function updateAccountChrome() {
+        const pill = document.getElementById('top-mode-pill');
+        const syncBtn = document.getElementById('top-sync-btn');
+        const avatar = document.getElementById('user-avatar');
+        const label = document.getElementById('user-label');
+        const sub = document.getElementById('user-sub');
+
+        if (Cloud.user) {
+          const email = Cloud.user.email || 'Compte Cloud';
+          pill.textContent = Cloud.syncing ? '↻ Synchro…' : '● Cloud connecté';
+          pill.classList.add('cloud');
+          syncBtn.style.display = 'inline-flex';
+          syncBtn.disabled = Cloud.syncing;
+          avatar.textContent = email.slice(0, 2).toUpperCase();
+          label.textContent = email;
+          sub.textContent = Cloud.lastSyncAt
+            ? `Synchro ${new Date(Cloud.lastSyncAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+            : 'Synchronisé avec Supabase';
+        } else {
+          pill.textContent = '● Mode Local';
+          pill.classList.remove('cloud');
+          syncBtn.style.display = 'none';
+          avatar.textContent = 'LC';
+          label.textContent = 'Session Locale';
+          sub.textContent = 'Cliquer pour se connecter';
+        }
+      }
+
+      async function readEdtPayload() {
+        if (window.EDTModule && typeof window.EDTModule.getPayload === 'function') {
+          return window.EDTModule.getPayload();
+        }
+        return new Promise((resolve) => {
+          try {
+            const req = indexedDB.open('centralstud_edt_db', 1);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains('store')) db.createObjectStore('store', { keyPath: 'id' });
+            };
+            req.onsuccess = () => {
+              const db = req.result;
+              if (!db.objectStoreNames.contains('store')) { resolve(null); return; }
+              const tx = db.transaction('store', 'readonly');
+              const g = tx.objectStore('store').get('edt_state');
+              g.onsuccess = () => {
+                const s = g.result;
+                if (!s) { resolve(null); return; }
+                const keepEvents = s.config?.sourceType === 'file' ? (s.events || []) : [];
+                resolve({ config: s.config || {}, events: keepEvents });
+              };
+              g.onerror = () => resolve(null);
+            };
+            req.onerror = () => resolve(null);
+          } catch { resolve(null); }
+        });
+      }
+
+      async function writeEdtPayload(edtData) {
+        if (!edtData || !edtData.config) return;
+        if (window.EDTModule && typeof window.EDTModule.loadPayload === 'function') {
+          await window.EDTModule.loadPayload(edtData, { merge: true });
+          return;
+        }
+        return new Promise((resolve) => {
+          try {
+            const req = indexedDB.open('centralstud_edt_db', 1);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains('store')) db.createObjectStore('store', { keyPath: 'id' });
+            };
+            req.onsuccess = () => {
+              const db = req.result;
+              const tx = db.transaction('store', 'readwrite');
+              const store = tx.objectStore('store');
+              const g = store.get('edt_state');
+              g.onsuccess = () => {
+                const cur = g.result || { id: 'edt_state', config: {}, events: [] };
+                const mergedConfig = { ...cur.config, ...edtData.config };
+                const mergedEvents = (edtData.events && edtData.events.length > 0) ? edtData.events : (cur.events || []);
+                store.put({ id: 'edt_state', config: mergedConfig, events: mergedEvents });
+              };
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => resolve();
+            };
+            req.onerror = () => resolve();
+          } catch { resolve(); }
+        });
+      }
+
+      async function collectFullPayload() {
+        const qcm = (window.QCMModule && typeof window.QCMModule.getPayload === 'function')
+          ? window.QCMModule.getPayload()
+          : null;
+        const edt = await readEdtPayload();
+        const courses = (window.CoursesModule && typeof window.CoursesModule.getPayload === 'function')
+          ? window.CoursesModule.getPayload()
+          : null;
+        const mail = (window.MailModule && typeof window.MailModule.getPayload === 'function')
+          ? window.MailModule.getPayload()
+          : null;
+
+        return {
+          version: 2,
+          updatedAt: new Date().toISOString(),
+          qcm,
+          edt,
+          courses,
+          mail
+        };
+      }
+
+      async function pushToSupabase(silent = false) {
+        if (!Cloud.client || !Cloud.user || Cloud.syncing) return;
+        Cloud.syncing = true;
+        updateAccountChrome();
+        try {
+          const payload = await collectFullPayload();
+          const { error } = await Cloud.client
+            .from('centralstud_sync')
+            .upsert({
+              user_id: Cloud.user.id,
+              payload,
+              updated_at: new Date().toISOString()
+            }, { onConflict: 'user_id' });
+          if (error) throw error;
+          Cloud.lastSyncAt = new Date().toISOString();
+          if (!silent) showToast('Toute ta progression est sauvegardée sur Supabase.', 'ok');
+        } catch (err) {
+          if (!silent) showToast(`Erreur synchro : ${err.message}`, 'error');
+        }
+        Cloud.syncing = false;
+        updateAccountChrome();
+      }
+
+      async function pullFromSupabase(silent = false) {
+        if (!Cloud.client || !Cloud.user) return;
+        Cloud.syncing = true;
+        updateAccountChrome();
+        try {
+          const { data, error } = await Cloud.client
+            .from('centralstud_sync')
+            .select('payload, updated_at')
+            .eq('user_id', Cloud.user.id)
+            .maybeSingle();
+          if (error) throw error;
+
+          if (data && data.payload) {
+            const p = data.payload;
+            if (p.qcm && window.QCMModule && typeof window.QCMModule.loadPayload === 'function') {
+              await window.QCMModule.loadPayload(p.qcm, { merge: true });
+            }
+            if (p.edt) await writeEdtPayload(p.edt);
+            if (p.courses && window.CoursesModule && typeof window.CoursesModule.loadPayload === 'function') {
+              await window.CoursesModule.loadPayload(p.courses, { merge: true });
+            }
+            if (p.mail && window.MailModule && typeof window.MailModule.loadPayload === 'function') {
+              await window.MailModule.loadPayload(p.mail);
+            }
+            Cloud.lastSyncAt = data.updated_at || new Date().toISOString();
+            if (!silent) showToast('Progression récupérée depuis ton compte Supabase.', 'ok');
+          } else {
+            Cloud.syncing = false;
+            await pushToSupabase(true);
+            if (!silent) showToast('Compte connecté ! Tes données locales ont été sauvegardées.', 'ok');
+            return;
+          }
+        } catch (err) {
+          if (!silent) showToast(`Erreur lecture cloud : ${err.message}`, 'error');
+        }
+        Cloud.syncing = false;
+        updateAccountChrome();
+      }
+
+      function scheduleCloudSync() {
+        if (!Cloud.client || !Cloud.user) return;
+        clearTimeout(Cloud.syncTimer);
+        Cloud.syncTimer = setTimeout(() => pushToSupabase(true), 2000);
+      }
+
+      async function initSupabaseClient() {
+        Cloud.client = null;
+        Cloud.user = null;
+        if (!window.supabase || !Cloud.cfg.url || !Cloud.cfg.anonKey) {
+          updateAccountChrome();
+          return;
+        }
+        try {
+          Cloud.client = window.supabase.createClient(Cloud.cfg.url, Cloud.cfg.anonKey);
+          const { data } = await Cloud.client.auth.getSession();
+          Cloud.user = data?.session?.user || null;
+          updateAccountChrome();
+
+          if (Cloud.user) {
+            await pullFromSupabase(true);
+          }
+
+          Cloud.client.auth.onAuthStateChange(async (_event, session) => {
+            const prevId = Cloud.user?.id || null;
+            Cloud.user = session?.user || null;
+            updateAccountChrome();
+            if (Cloud.user && Cloud.user.id !== prevId) {
+              await pullFromSupabase(false);
+              if (currentView === 'settings' || currentView === 'overview' || currentView === 'mail') {
+                navigate(currentView);
+              }
+            }
+          });
+        } catch (err) {
+          showToast(`Config Supabase invalide : ${err.message}`, 'error');
+        }
+      }
+
       function unmountActiveModules() {
         if (window.QCMModule) { try { window.QCMModule.unmount(); } catch {} }
         if (window.EDTModule) { try { window.EDTModule.unmount(); } catch {} }
         if (window.CoursesModule) { try { window.CoursesModule.unmount(); } catch {} }
+        if (window.MailModule) { try { window.MailModule.unmount(); } catch {} }
       }
 
       async function renderOverview() {
-        const [edtSum, crsSum] = await Promise.all([
+        const [edtSum, crsSum, mailSum] = await Promise.all([
           window.EDTModule ? window.EDTModule.initSilent().catch(() => null) : null,
-          window.CoursesModule ? window.CoursesModule.initSilent().catch(() => null) : null
+          window.CoursesModule ? window.CoursesModule.initSilent().catch(() => null) : null,
+          window.MailModule ? window.MailModule.initSilent({
+            getSupabase: () => Cloud.client,
+            getUser: () => Cloud.user,
+            getMailDomain: () => Cloud.cfg.mailDomain
+          }).catch(() => null) : null
         ]);
 
         const nextEv = edtSum && (edtSum.currentEvent || edtSum.nextEvent);
         const edtText = nextEv
           ? `<strong>${nextEv.summary}</strong><br><span style="color:#94a3b8;font-size:0.84rem;">${new Date(nextEv.start).toLocaleString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${nextEv.location ? ' • ' + nextEv.location : ''}</span>`
-          : `Aucun emploi du temps connecté pour l'instant. Sélectionne ta fac et colle ton lien <code>.ics</code>.`;
+          : `Aucun emploi du temps connecté. Sélectionne ta fac et colle ton lien <code>.ics</code>.`;
 
         const crsText = crsSum && crsSum.filesCount > 0
-          ? `<strong>${crsSum.filesCount} document${crsSum.filesCount > 1 ? 's' : ''}</strong> répartis dans <strong>${crsSum.subjectsCount} matière${crsSum.subjectsCount > 1 ? 's' : ''}</strong> (${crsSum.totalSizeLabel} en local).`
-          : `Centralise tous tes cours (PDF, PowerPoint, Word, Excel, TXT, audio, images) classés par matière et chapitre.`;
+          ? `<strong>${crsSum.filesCount} document${crsSum.filesCount > 1 ? 's' : ''}</strong> dans <strong>${crsSum.subjectsCount} matière${crsSum.subjectsCount > 1 ? 's' : ''}</strong> (${crsSum.totalSizeLabel}).`
+          : `Centralise tous tes PDF, diapos PowerPoint, Word, Excel, TXT et images hors ligne.`;
+
+        const mailText = mailSum && mailSum.totalCount > 0
+          ? `<strong>${mailSum.unreadCount} non lu${mailSum.unreadCount > 1 ? 's' : ''}</strong> sur ${mailSum.totalCount} message${mailSum.totalCount > 1 ? 's' : ''}.`
+          : `Reçois les mails de ta fac par transfert automatique sans jamais donner ton mot de passe ENT.`;
 
         root.innerHTML = `
           <div class="dash-grid">
@@ -280,15 +591,135 @@
               <p class="muted">${crsText}</p>
               <div class="card-foot"><button class="btn btn-primary" data-goto="subjects">Ouvrir mes cours →</button></div>
             </div>
+            <div class="card">
+              <h2>Mail Fac (Transfert auto)</h2>
+              <p class="muted">${mailText}</p>
+              <div class="card-foot"><button class="btn btn-primary" data-goto="mail">Ouvrir mes mails →</button></div>
+            </div>
           </div>
           <div class="card">
-            <h2>Centralstud v0.4 — Architecture Local-First</h2>
-            <p class="muted" style="margin-bottom:0;">
-              Tes banques de QCM, ton emploi du temps et tous tes fichiers de cours (PDF, diapos, Word, fiches) sont stockés localement dans ton navigateur (IndexedDB) pour rester consultables instantanément même hors ligne.
-            </p>
+            <div class="between">
+              <div>
+                <h2 style="margin-bottom:0.25rem;">${Cloud.user ? `Compte connecté : ${Cloud.user.email}` : 'Synchronise toute ta progression avec un compte Supabase'}</h2>
+                <p class="muted" style="margin:0;">
+                  ${Cloud.user
+                    ? 'Tes QCM, ton lien EDT, tes matières/notes et ta boîte mail sont reliés à ton compte multi-appareils.'
+                    : 'Mode Local-First actif. Crée un compte gratuit dans Compte & Cloud pour retrouver ta progression sur PC et téléphone.'}
+                </p>
+              </div>
+              <button class="btn ${Cloud.user ? '' : 'btn-primary'}" data-goto="settings">
+                ${Cloud.user ? 'Gérer mon compte' : 'Créer un compte / Se connecter →'}
+              </button>
+            </div>
           </div>
         `;
         root.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => navigate(b.dataset.goto)));
+      }
+
+      function renderSettings() {
+        const hasKeys = Boolean(Cloud.cfg.url && Cloud.cfg.anonKey);
+        const hardcoded = Boolean(DEFAULT_SUPABASE_URL && DEFAULT_SUPABASE_PUBLISHABLE_KEY);
+
+        root.innerHTML = `
+          <div class="dash-grid">
+            <div class="card">
+              <h2>1. Mon compte Centralstud (Supabase)</h2>
+              ${!hasKeys ? `
+                <p class="muted">Renseigne d'abord la <strong>Project URL</strong> et la <strong>Publishable Key</strong> de ton projet Supabase dans la carte à droite pour activer la création de compte.</p>
+              ` : Cloud.user ? `
+                <p class="muted">Connecté en tant que <strong>${Cloud.user.email}</strong>.<br>Toute ta progression (QCM, EDT, arborescence/notes de cours et préférences) est stockée sur ton compte.</p>
+                <div class="row" style="margin-bottom:0.85rem;">
+                  <button type="button" class="btn btn-primary" id="btn-sync-push">⬆ Sauvegarder maintenant</button>
+                  <button type="button" class="btn" id="btn-sync-pull">⬇ Recharger depuis le Cloud</button>
+                </div>
+                <div class="card-foot">
+                  <button type="button" class="btn btn-danger btn-sm" id="btn-logout">Se déconnecter</button>
+                </div>
+              ` : `
+                <p class="muted">Crée un compte ou connecte-toi pour synchroniser toute ta progression entre ton PC et ton téléphone.</p>
+                <label class="label">Adresse e-mail</label>
+                <input type="email" class="input" id="auth-email" placeholder="prenom.nom@etud.univ-...">
+                <label class="label">Mot de passe (6 caractères minimum)</label>
+                <input type="password" class="input" id="auth-pass" placeholder="••••••••">
+                <div class="row">
+                  <button type="button" class="btn btn-primary" id="btn-login">Se connecter</button>
+                  <button type="button" class="btn" id="btn-signup">Créer un compte</button>
+                </div>
+              `}
+            </div>
+
+            <div class="card">
+              <h2>2. Connexion au projet Supabase & Domaine Mail</h2>
+              <p class="muted">
+                ${hardcoded
+                  ? 'Les clés Supabase sont configurées globalement dans index.html pour tous les utilisateurs.'
+                  : 'Colle tes identifiants depuis Supabase → Settings → API Keys (uniquement la Publishable Key, jamais la Secret Key).'}
+              </p>
+              <label class="label">Supabase Project URL</label>
+              <input type="url" class="input" id="cfg-url" placeholder="https://xxxxx.supabase.co" value="${Cloud.cfg.url}" ${hardcoded ? 'disabled' : ''}>
+              <label class="label">Supabase Publishable Key</label>
+              <input type="text" class="input" id="cfg-anon" placeholder="sb_publishable_..." value="${Cloud.cfg.anonKey}" ${hardcoded ? 'disabled' : ''}>
+              <label class="label">Domaine de réception Mail Fac (Option 2)</label>
+              <input type="text" class="input" id="cfg-domain" placeholder="mail.centralstud.fr" value="${Cloud.cfg.mailDomain}">
+              <div class="row">
+                <button type="button" class="btn btn-primary" id="btn-save-cfg">Enregistrer la configuration</button>
+                <button type="button" class="btn btn-sm" id="btn-export-json">⬇ Sauvegarde JSON locale</button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        root.querySelector('#btn-save-cfg')?.addEventListener('click', () => {
+          saveCloudConfig(
+            root.querySelector('#cfg-url').value,
+            root.querySelector('#cfg-anon').value,
+            root.querySelector('#cfg-domain').value
+          );
+          showToast('Configuration Supabase enregistrée.', 'ok');
+          renderSettings();
+        });
+
+        root.querySelector('#btn-export-json')?.addEventListener('click', async () => {
+          const data = await collectFullPayload();
+          const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `centralstud-backup-${new Date().toISOString().slice(0, 10)}.json`;
+          a.click();
+          showToast('Sauvegarde JSON téléchargée.', 'ok');
+        });
+
+        root.querySelector('#btn-login')?.addEventListener('click', async () => {
+          const email = root.querySelector('#auth-email').value.trim();
+          const password = root.querySelector('#auth-pass').value;
+          if (!email || !password) { showToast('Renseigne ton email et ton mot de passe.', 'error'); return; }
+          const { error } = await Cloud.client.auth.signInWithPassword({ email, password });
+          if (error) showToast(`Connexion refusée : ${error.message}`, 'error');
+        });
+
+        root.querySelector('#btn-signup')?.addEventListener('click', async () => {
+          const email = root.querySelector('#auth-email').value.trim();
+          const password = root.querySelector('#auth-pass').value;
+          if (!email || password.length < 6) { showToast('Email valide + mot de passe de 6 caractères min.', 'error'); return; }
+          const { data, error } = await Cloud.client.auth.signUp({ email, password });
+          if (error) { showToast(`Inscription refusée : ${error.message}`, 'error'); return; }
+          if (data?.session) {
+            showToast('Compte créé et connecté !', 'ok');
+          } else {
+            showToast('Compte créé ! Vérifie ta boîte mail pour confirmer ton adresse.', 'ok');
+          }
+        });
+
+        root.querySelector('#btn-logout')?.addEventListener('click', async () => {
+          await Cloud.client.auth.signOut();
+          Cloud.user = null;
+          updateAccountChrome();
+          showToast('Déconnecté (mode local conservé).', 'info');
+          renderSettings();
+        });
+
+        root.querySelector('#btn-sync-push')?.addEventListener('click', () => pushToSupabase(false));
+        root.querySelector('#btn-sync-pull')?.addEventListener('click', () => pullFromSupabase(false));
       }
 
       function renderPlaceholder(name, desc, containerId) {
@@ -320,33 +751,56 @@
           await renderOverview();
         } else if (view === 'qcm') {
           if (!window.QCMModule) {
-            root.innerHTML = `<div class="err-box"><h2>Fichier <code>qcm-module.js</code> introuvable</h2><p class="muted">Placez <code>qcm-module.js</code> dans le même dossier que <code>index.html</code> sur GitHub puis rechargez.</p></div>`;
+            root.innerHTML = `<div class="err-box"><h2>Fichier <code>qcm-module.js</code> introuvable</h2></div>`;
             return;
           }
           root.innerHTML = `<div id="module-qcm-root"></div>`;
-          await window.QCMModule.mount('#module-qcm-root', { theme: 'dark' });
+          await window.QCMModule.mount('#module-qcm-root', {
+            theme: 'dark',
+            onToast: (m, t) => showToast(m, t),
+            onDirty: () => scheduleCloudSync(),
+            onAttemptComplete: () => scheduleCloudSync()
+          });
         } else if (view === 'edt') {
           if (!window.EDTModule) {
-            root.innerHTML = `<div class="err-box"><h2>Fichier <code>edt-module.js</code> introuvable</h2><p class="muted">Placez <code>edt-module.js</code> dans le même dossier que <code>index.html</code> sur GitHub puis rechargez.</p></div>`;
+            root.innerHTML = `<div class="err-box"><h2>Fichier <code>edt-module.js</code> introuvable</h2></div>`;
             return;
           }
           root.innerHTML = `<div id="module-edt-root"></div>`;
-          await window.EDTModule.mount('#module-edt-root', { proxyPath: '/api/ics-proxy' });
+          await window.EDTModule.mount('#module-edt-root', {
+            proxyPath: '/api/ics-proxy',
+            onUpdate: () => scheduleCloudSync()
+          });
         } else if (view === 'subjects') {
           if (!window.CoursesModule) {
-            root.innerHTML = `<div class="err-box"><h2>Fichier <code>courses-module.js</code> introuvable</h2><p class="muted">Placez <code>courses-module.js</code> dans le même dossier que <code>index.html</code> sur GitHub puis rechargez.</p></div>`;
+            root.innerHTML = `<div class="err-box"><h2>Fichier <code>courses-module.js</code> introuvable</h2></div>`;
             return;
           }
           root.innerHTML = `<div id="module-subjects-root"></div>`;
-          await window.CoursesModule.mount('#module-subjects-root');
+          await window.CoursesModule.mount('#module-subjects-root', {
+            onUpdate: () => scheduleCloudSync()
+          });
+        } else if (view === 'mail') {
+          if (!window.MailModule) {
+            root.innerHTML = `<div class="err-box"><h2>Fichier <code>mail-module.js</code> introuvable</h2></div>`;
+            return;
+          }
+          root.innerHTML = `<div id="module-mail-root"></div>`;
+          await window.MailModule.mount('#module-mail-root', {
+            getSupabase: () => Cloud.client,
+            getUser: () => Cloud.user,
+            getMailDomain: () => Cloud.cfg.mailDomain,
+            onOpenCloudSettings: () => navigate('settings'),
+            onToast: (m, t) => showToast(m, t)
+          });
+        } else if (view === 'settings') {
+          renderSettings();
         } else if (view === 'fsrs') {
           renderPlaceholder('Révision FSRS', 'Répétition espacée adaptative pour ancrer vos notions.', 'module-fsrs-root');
         } else if (view === 'analytics') {
           renderPlaceholder('Analytique & Notes', 'Suivi de moyenne par UE, coefficients et progression.', 'module-analytics-root');
         } else if (view === 'deepwork') {
           renderPlaceholder('Deep Work', 'Sessions Pomodoro et minuteur de concentration.', 'module-deepwork-root');
-        } else if (view === 'settings') {
-          renderPlaceholder('Paramètres & Cloud', 'Configuration du mode Local-First et synchronisation Supabase future.', 'module-settings-root');
         }
       }
 
@@ -354,8 +808,12 @@
         btn.addEventListener('click', () => navigate(btn.dataset.view));
       });
       document.getElementById('menu-btn').addEventListener('click', () => sidebar.classList.toggle('open'));
+      document.getElementById('user-card').addEventListener('click', () => navigate('settings'));
+      document.getElementById('top-mode-pill').addEventListener('click', () => navigate('settings'));
+      document.getElementById('top-sync-btn').addEventListener('click', () => pushToSupabase(false));
 
-      navigate('overview');
+      loadCloudConfig();
+      initSupabaseClient().then(() => navigate('overview'));
     })();
   </script>
 </body>
