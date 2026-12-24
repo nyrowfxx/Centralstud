@@ -159,7 +159,7 @@
         </div>
         <div>
           <div class="brand-name">Centralstud</div>
-          <div class="brand-ver">v0.6 • Analytique & Notes</div>
+          <div class="brand-ver">v0.7 • Assistant IA</div>
         </div>
       </div>
 
@@ -212,7 +212,14 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
           Analytique & Notes
         </span>
-        <span class="pill pill-live">Nouveau</span>
+        <span class="pill">Actif</span>
+      </button>
+      <button class="nav-item" data-view="ai">
+        <span class="nav-left">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
+          Assistant IA
+        </span>
+        <span class="pill pill-live">BYOK</span>
       </button>
       <button class="nav-item" data-view="deepwork">
         <span class="nav-left">
@@ -263,6 +270,7 @@
   <script src="./courses-module.js"></script>
   <script src="./mail-module.js"></script>
   <script src="./analytics-module.js"></script>
+  <script src="./ai-module.js"></script>
 
   <script>
     (function () {
@@ -270,7 +278,7 @@
       // Uniquement la Project URL racine (sans /rest/v1/) et la Publishable Key (JAMAIS la Secret Key)
       const DEFAULT_SUPABASE_URL = 'https://dfdiarelvwjgovoptaso.supabase.co';
       const DEFAULT_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4LFjlmjSYYZYgUUPT_Qwvw_w5Exce2J';
-      const DEFAULT_MAIL_DOMAIN = '';
+      const DEFAULT_MAIL_DOMAIN = 'mail.centralstud.fr';
 
       const CFG_KEY = 'centralstud_cloud_cfg_v1';
       const TITLES = {
@@ -281,6 +289,7 @@
         mail: "Boîte Mail Universitaire",
         fsrs: "Révision FSRS",
         analytics: "Analytique & Notes",
+        ai: "Assistant IA (BYOK)",
         deepwork: "Deep Work",
         settings: "Compte & Synchronisation Cloud"
       };
@@ -435,15 +444,19 @@
         const analytics = (window.AnalyticsModule && typeof window.AnalyticsModule.getPayload === 'function')
           ? window.AnalyticsModule.getPayload()
           : null;
+        const ai = (window.AIModule && typeof window.AIModule.getPayload === 'function')
+          ? window.AIModule.getPayload()
+          : null;
 
         return {
-          version: 2,
+          version: 3,
           updatedAt: new Date().toISOString(),
           qcm,
           edt,
           courses,
           mail,
-          analytics
+          analytics,
+          ai
         };
       }
 
@@ -497,6 +510,9 @@
             if (p.analytics && window.AnalyticsModule && typeof window.AnalyticsModule.loadPayload === 'function') {
               await window.AnalyticsModule.loadPayload(p.analytics, { merge: true });
             }
+            if (p.ai && window.AIModule && typeof window.AIModule.loadPayload === 'function') {
+              await window.AIModule.loadPayload(p.ai);
+            }
             Cloud.lastSyncAt = data.updated_at || new Date().toISOString();
             if (!silent) showToast('Progression récupérée depuis ton compte Supabase.', 'ok');
           } else {
@@ -541,7 +557,7 @@
             updateAccountChrome();
             if (Cloud.user && Cloud.user.id !== prevId) {
               await pullFromSupabase(false);
-              if (['settings', 'overview', 'mail', 'analytics'].includes(currentView)) {
+              if (['settings', 'overview', 'mail', 'analytics', 'ai'].includes(currentView)) {
                 navigate(currentView);
               }
             }
@@ -557,10 +573,11 @@
         if (window.CoursesModule) { try { window.CoursesModule.unmount(); } catch {} }
         if (window.MailModule) { try { window.MailModule.unmount(); } catch {} }
         if (window.AnalyticsModule) { try { window.AnalyticsModule.unmount(); } catch {} }
+        if (window.AIModule) { try { window.AIModule.unmount(); } catch {} }
       }
 
       async function renderOverview() {
-        const [edtSum, crsSum, mailSum, anSum] = await Promise.all([
+        const [edtSum, crsSum, mailSum, anSum, aiSum] = await Promise.all([
           window.EDTModule ? window.EDTModule.initSilent().catch(() => null) : null,
           window.CoursesModule ? window.CoursesModule.initSilent().catch(() => null) : null,
           window.MailModule ? window.MailModule.initSilent({
@@ -568,7 +585,8 @@
             getUser: () => Cloud.user,
             getMailDomain: () => Cloud.cfg.mailDomain
           }).catch(() => null) : null,
-          window.AnalyticsModule ? window.AnalyticsModule.initSilent().catch(() => null) : null
+          window.AnalyticsModule ? window.AnalyticsModule.initSilent().catch(() => null) : null,
+          window.AIModule ? window.AIModule.initSilent().catch(() => null) : null
         ]);
 
         const nextEv = edtSum && (edtSum.currentEvent || edtSum.nextEvent);
@@ -587,6 +605,10 @@
         const anText = anSum && anSum.avg != null
           ? `Moyenne actuelle : <strong>${anSum.avg.toFixed(2).replace('.', ',')} / 20</strong> • ${anSum.ectsValidated}/${anSum.ectsTotal} ECTS validés (${anSum.gradesCount} notes).`
           : `Suis tes moyennes par UE/coefficients, simule tes partiels et repère tes lacunes QCM.`;
+
+        const aiText = aiSum && aiSum.configured
+          ? `Modèle actif : <strong>${aiSum.model}</strong> • ${aiSum.historyCount} génération${aiSum.historyCount > 1 ? 's' : ''} effectuée${aiSum.historyCount > 1 ? 's' : ''}.`
+          : `Branche ta clé API (Gemini, OpenAI, Mistral) pour générer des QCM, fiches, plannings et réviser avec le Tuteur Socratique.`;
 
         root.innerHTML = `
           <div class="dash-grid">
@@ -611,22 +633,29 @@
               <div class="card-foot"><button class="btn btn-primary" data-goto="analytics">Voir mes notes →</button></div>
             </div>
             <div class="card">
+              <h2>Assistant IA (BYOK)</h2>
+              <p class="muted">${aiText}</p>
+              <div class="card-foot"><button class="btn btn-primary" data-goto="ai">Ouvrir l'Assistant IA →</button></div>
+            </div>
+            <div class="card">
               <h2>Mail Fac (Transfert auto)</h2>
               <p class="muted">${mailText}</p>
               <div class="card-foot"><button class="btn btn-primary" data-goto="mail">Ouvrir mes mails →</button></div>
             </div>
-            <div class="card">
-              <h2>${Cloud.user ? 'Synchronisation Cloud active' : 'Compte & Synchro Supabase'}</h2>
-              <p class="muted">
-                ${Cloud.user
-                  ? `Connecté en tant que <strong>${Cloud.user.email}</strong>. QCM, EDT, cours, notes et mails sont reliés à ton compte.`
-                  : 'Mode Local-First actif. Crée un compte gratuit pour retrouver ta progression sur PC et téléphone.'}
-              </p>
-              <div class="card-foot">
-                <button class="btn ${Cloud.user ? '' : 'btn-primary'}" data-goto="settings">
-                  ${Cloud.user ? 'Gérer mon compte' : 'Créer un compte / Se connecter →'}
-                </button>
+          </div>
+          <div class="card">
+            <div class="between">
+              <div>
+                <h2 style="margin-bottom:0.25rem;">${Cloud.user ? `Compte connecté : ${Cloud.user.email}` : 'Synchronise toute ta progression avec un compte Supabase'}</h2>
+                <p class="muted" style="margin:0;">
+                  ${Cloud.user
+                    ? 'QCM, EDT, cours, notes, mails et plannings IA sont reliés à ton compte multi-appareils.'
+                    : 'Mode Local-First actif. Crée un compte gratuit dans Compte & Cloud pour retrouver ta progression sur PC et téléphone.'}
+                </p>
               </div>
+              <button class="btn ${Cloud.user ? '' : 'btn-primary'}" data-goto="settings">
+                ${Cloud.user ? 'Gérer mon compte' : 'Créer un compte / Se connecter →'}
+              </button>
             </div>
           </div>
         `;
@@ -817,6 +846,16 @@
           }
           root.innerHTML = `<div id="module-analytics-root"></div>`;
           await window.AnalyticsModule.mount('#module-analytics-root', {
+            onUpdate: () => scheduleCloudSync(),
+            onToast: (m, t) => showToast(m, t)
+          });
+        } else if (view === 'ai') {
+          if (!window.AIModule) {
+            root.innerHTML = `<div class="err-box"><h2>Fichier <code>ai-module.js</code> introuvable</h2></div>`;
+            return;
+          }
+          root.innerHTML = `<div id="module-ai-root"></div>`;
+          await window.AIModule.mount('#module-ai-root', {
             onUpdate: () => scheduleCloudSync(),
             onToast: (m, t) => showToast(m, t)
           });
