@@ -1,7 +1,7 @@
 /**
- * AIModule v2.1 — Studio IA Avancé (Tous modèles Gemini via détection API dynamique + Helium/Neon/Argon/Carbon,
- * BYOK Multi-fournisseurs, Multimodal PDF/Images/Office, Injection QCM/Cours, Planning interactif,
- * Tuteur Oral vocal & Correcteur de rédaction)
+ * AIModule v2.2 — Studio IA Avancé avec Auto-Détection Stricte des Modèles par Clé API
+ * Charge UNIQUEMENT les modèles réellement disponibles sur la clé API de l'utilisateur
+ * (Gemini, OpenAI, Claude, Mistral, Ollama/LM Studio).
  *
  * API publique compatible Centralstud v0.7+ (window.AIModule) :
  *   - initSilent()
@@ -16,36 +16,21 @@
 
   const STYLE_ID = 'ai-module-v2-styles';
   const KEY_STORAGE = 'centralstud_ai_byok_v1';
-  const GEMINI_MODELS_CACHE = 'centralstud_gemini_models_v1';
+  const MODELS_CACHE_KEY = 'centralstud_ai_detected_models_v2';
   const DB_NAME = 'centralstud_ai_db';
 
   const PROVIDERS = {
     gemini: {
-      label: 'Google Gemini (Multimodal PDF & Images • Tous modèles API)',
+      label: 'Google Gemini (Multimodal PDF & Images)',
       supportsPdf: true,
       supportsImage: true,
-      models: [
-        { id: 'gemini-helium', label: 'Gemini Helium (Rapide — si actif sur ta clé API)' },
-        { id: 'gemini-neon', label: 'Gemini Neon (Polyvalent — si actif sur ta clé API)' },
-        { id: 'gemini-argon', label: 'Gemini Argon (Avancé — si actif sur ta clé API)' },
-        { id: 'gemini-carbon', label: 'Gemini Carbon (Expert — si actif sur ta clé API)' },
-        { id: 'gemini-3.5-pro', label: 'Gemini 3.5 Pro' },
-        { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
-        { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Raisonnement avancé)' },
-        { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Rapide, PDF & Images)' },
-        { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash (Léger)' }
-      ],
       keyHint: 'AIzaSy...',
       helpUrl: 'https://aistudio.google.com/apikey'
     },
     openai: {
-      label: 'OpenAI (GPT-4o • Texte & Images)',
+      label: 'OpenAI (Texte & Images)',
       supportsPdf: false,
       supportsImage: true,
-      models: [
-        { id: 'gpt-4o-mini', label: 'GPT-4o mini (Rapide & économique)' },
-        { id: 'gpt-4o', label: 'GPT-4o (Avancé & Vision)' }
-      ],
       keyHint: 'sk-...',
       helpUrl: 'https://platform.openai.com/api-keys'
     },
@@ -53,10 +38,6 @@
       label: 'Anthropic Claude (Multimodal PDF & Images)',
       supportsPdf: true,
       supportsImage: true,
-      models: [
-        { id: 'claude-sonnet-4-20250514', label: 'Claude Sonnet 4 (Rédaction & PDF)' },
-        { id: 'claude-3-5-haiku-latest', label: 'Claude 3.5 Haiku (Très rapide)' }
-      ],
       keyHint: 'sk-ant-...',
       helpUrl: 'https://console.anthropic.com/settings/keys'
     },
@@ -64,22 +45,13 @@
       label: 'Mistral AI (Français)',
       supportsPdf: false,
       supportsImage: false,
-      models: [
-        { id: 'mistral-small-latest', label: 'Mistral Small (Rapide)' },
-        { id: 'mistral-large-latest', label: 'Mistral Large (Avancé)' }
-      ],
       keyHint: 'Clé API Mistral...',
       helpUrl: 'https://console.mistral.ai/api-keys/'
     },
     ollama: {
-      label: 'Ollama / LM Studio (100 % Local & Gratuit sur ton PC)',
+      label: 'Ollama / LM Studio (100 % Local sur ton PC)',
       supportsPdf: false,
       supportsImage: false,
-      models: [
-        { id: 'llama3.2', label: 'Llama 3.2 (Local)' },
-        { id: 'mistral', label: 'Mistral 7B (Local)' },
-        { id: 'qwen2.5', label: 'Qwen 2.5 (Local)' }
-      ],
       keyHint: 'Optionnel en local',
       helpUrl: 'https://ollama.com'
     }
@@ -165,6 +137,7 @@
       background: rgba(7, 13, 25, 0.86); color: var(--a-txt);
       font-family: inherit; font-size: 0.86rem;
     }
+    .ai2-sel:disabled { opacity: 0.6; cursor: not-allowed; }
     .ai2-ta { min-height: 135px; resize: vertical; line-height: 1.54; }
     .ai2-in:focus, .ai2-sel:focus, .ai2-ta:focus { outline: none; border-color: var(--a-pri); box-shadow: 0 0 0 3px rgba(56,189,248,0.12); }
     .ai2-lbl { display: block; font-size: 0.77rem; font-weight: 600; color: var(--a-sec); margin-bottom: 0.28rem; }
@@ -257,7 +230,7 @@
 
   const LocalConfig = {
     provider: 'gemini',
-    model: 'gemini-2.5-flash',
+    model: '',
     apiKey: '',
     ollamaUrl: 'http://localhost:11434',
     level: 'L1-L2',
@@ -284,9 +257,11 @@
     elapsedSec: 0,
     timerId: null,
     abortCtrl: null,
-    liveGeminiModels: [], // Liste récupérée en direct depuis GET /v1beta/models
-    loadingModels: false,
-    customModelMode: false,
+    detectedModels: [], // UNIQUEMENT les modèles renvoyés par la clé API active
+    detectedKeySig: '', // Signature de la clé ayant produit detectedModels
+    detectingModels: false,
+    detectError: '',
+    detectDebounce: null,
     coursesMeta: { subjects: [], chapters: [], files: [] },
     attachedDoc: null,
     // QCM
@@ -363,23 +338,48 @@
     return String(id || '').trim().replace(/^models\//i, '');
   }
 
+  function currentKeySignature() {
+    const prov = LocalConfig.provider;
+    const secret = prov === 'ollama'
+      ? (LocalConfig.ollamaUrl || '').trim().replace(/\/+$/, '')
+      : (LocalConfig.apiKey || '').trim();
+    if (!secret) return '';
+    return `${prov}:${secret.length}:${secret.slice(0, 6)}:${secret.slice(-4)}`;
+  }
+
+  function hasCredentials() {
+    if (LocalConfig.provider === 'ollama') return Boolean((LocalConfig.ollamaUrl || '').trim());
+    return Boolean((LocalConfig.apiKey || '').trim().length >= 10);
+  }
+
+  function isReadyToGenerate() {
+    return hasCredentials() && Boolean(LocalConfig.model) && UIState.detectedModels.some(m => m.id === LocalConfig.model);
+  }
+
   function loadLocalConfig() {
     try {
       const raw = localStorage.getItem(KEY_STORAGE);
       if (raw) {
         const p = JSON.parse(raw);
         if (p.provider && PROVIDERS[p.provider]) LocalConfig.provider = p.provider;
-        if (p.model) LocalConfig.model = cleanModelId(p.model);
+        if (typeof p.model === 'string') LocalConfig.model = cleanModelId(p.model);
         if (typeof p.apiKey === 'string') LocalConfig.apiKey = p.apiKey;
         if (p.ollamaUrl) LocalConfig.ollamaUrl = p.ollamaUrl;
         if (p.level) LocalConfig.level = p.level;
         if (typeof p.major === 'string') LocalConfig.major = p.major;
         if (typeof p.temperature === 'number') LocalConfig.temperature = p.temperature;
       }
-      const cached = localStorage.getItem(GEMINI_MODELS_CACHE);
-      if (cached) {
-        const arr = JSON.parse(cached);
-        if (Array.isArray(arr)) UIState.liveGeminiModels = arr;
+      const sig = currentKeySignature();
+      const cacheRaw = localStorage.getItem(MODELS_CACHE_KEY);
+      if (cacheRaw && sig) {
+        const c = JSON.parse(cacheRaw);
+        if (c && c.sig === sig && Array.isArray(c.models)) {
+          UIState.detectedModels = c.models;
+          UIState.detectedKeySig = sig;
+          if (!c.models.some(m => m.id === LocalConfig.model)) {
+            LocalConfig.model = c.models[0]?.id || '';
+          }
+        }
       }
     } catch {}
   }
@@ -389,9 +389,19 @@
     localStorage.setItem(KEY_STORAGE, JSON.stringify(LocalConfig));
   }
 
-  function isConfigured() {
-    if (LocalConfig.provider === 'ollama') return Boolean(LocalConfig.ollamaUrl && LocalConfig.model);
-    return Boolean(LocalConfig.apiKey && LocalConfig.apiKey.trim().length > 8);
+  function saveDetectedCache(sig, models) {
+    try {
+      localStorage.setItem(MODELS_CACHE_KEY, JSON.stringify({ sig, models, ts: Date.now() }));
+    } catch {}
+  }
+
+  function clearDetectedModels() {
+    UIState.detectedModels = [];
+    UIState.detectedKeySig = '';
+    UIState.detectError = '';
+    LocalConfig.model = '';
+    try { localStorage.removeItem(MODELS_CACHE_KEY); } catch {}
+    saveLocalConfig();
   }
 
   function profilePromptLine() {
@@ -400,80 +410,196 @@
     return `Niveau de l'étudiant : ${lvl}${maj}. Réponds toujours en français clair, rigoureux et académique.`;
   }
 
-  // --- DÉTECTION DYNAMIQUE DE TOUS LES MODÈLES GEMINI DE LA CLÉ API ---
+  // --- AUTO-DÉTECTION STRICTE DES MODÈLES SUR LA CLÉ API ---
   function modelPriorityScore(id) {
     const s = id.toLowerCase();
-    if (s.includes('helium')) return 100;
-    if (s.includes('neon')) return 99;
-    if (s.includes('argon')) return 98;
-    if (s.includes('carbon')) return 97;
-    if (s.includes('gemini-4')) return 95;
-    if (s.includes('gemini-3.7')) return 92;
-    if (s.includes('gemini-3.6')) return 91;
-    if (s.includes('gemini-3.5')) return 90;
-    if (s.includes('gemini-3.1')) return 88;
-    if (s.includes('gemini-3')) return 86;
-    if (s.includes('gemini-2.5-pro')) return 82;
-    if (s.includes('gemini-2.5-flash')) return 81;
-    if (s.includes('gemini-2.5')) return 80;
-    if (s.includes('gemini-2.0')) return 70;
-    if (s.includes('gemini-1.5')) return 40;
+    if (s.includes('helium')) return 110;
+    if (s.includes('neon')) return 108;
+    if (s.includes('argon')) return 106;
+    if (s.includes('carbon')) return 104;
+    if (s.includes('gemini-4')) return 100;
+    if (s.includes('gemini-3.7')) return 96;
+    if (s.includes('gemini-3.6')) return 95;
+    if (s.includes('gemini-3.5')) return 94;
+    if (s.includes('gemini-3.1')) return 92;
+    if (s.includes('gemini-3')) return 90;
+    if (s.includes('gemini-2.5-pro')) return 86;
+    if (s.includes('gemini-2.5-flash')) return 85;
+    if (s.includes('gemini-2.5')) return 84;
+    if (s.includes('gemini-2.0')) return 75;
+    if (s.includes('claude-sonnet-4') || s.includes('claude-opus-4')) return 95;
+    if (s.includes('claude-3-7') || s.includes('claude-3-5')) return 85;
+    if (s.startsWith('gpt-5') || s.startsWith('o4') || s.startsWith('o3')) return 95;
+    if (s.startsWith('gpt-4o') || s.startsWith('gpt-4.1')) return 90;
+    if (s.includes('mistral-large')) return 90;
+    if (s.includes('mistral-small')) return 85;
     return 50;
   }
 
-  async function fetchGeminiModels(silent = false) {
+  async function detectAvailableModels({ silent = false, preserveFocusId = null } = {}) {
+    const prov = LocalConfig.provider;
     const key = (LocalConfig.apiKey || '').trim();
-    if (!key) {
-      if (!silent) Host.options.onToast?.('Colle d’abord ta clé API Google AI Studio.', 'error');
+    const sig = currentKeySignature();
+
+    if (!hasCredentials()) {
+      clearDetectedModels();
+      if (Host.mounted) renderAndRestoreFocus(preserveFocusId);
       return [];
     }
-    UIState.loadingModels = true;
-    if (Host.mounted) render();
+
+    UIState.detectingModels = true;
+    UIState.detectError = '';
+    if (Host.mounted) renderAndRestoreFocus(preserveFocusId);
 
     try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}&pageSize=100`);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error?.message || `Impossible de lister les modèles (${res.status})`);
+      let models = [];
 
-      const rawList = Array.isArray(data.models) ? data.models : [];
-      const usable = rawList
-        .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-        .map(m => {
-          const id = cleanModelId(m.name);
-          const ctx = m.inputTokenLimit ? ` • ${Math.round(m.inputTokenLimit / 1000)}k ctx` : '';
-          return {
-            id,
-            label: `${m.displayName || id} (${id})${ctx}`
-          };
-        })
-        .sort((a, b) => modelPriorityScore(b.id) - modelPriorityScore(a.id) || a.id.localeCompare(b.id));
+      if (prov === 'gemini') {
+        let pageToken = '';
+        const allRaw = [];
+        for (let page = 0; page < 5; page++) {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}&pageSize=100${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
+          const res = await fetch(url);
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data?.error?.message || `Clé Gemini refusée (${res.status})`);
+          if (Array.isArray(data.models)) allRaw.push(...data.models);
+          pageToken = data.nextPageToken || '';
+          if (!pageToken) break;
+        }
+        models = allRaw
+          .filter(m => {
+            const id = cleanModelId(m.name).toLowerCase();
+            const methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+            return methods.includes('generateContent') && !id.includes('embedding') && !id.includes('aqa');
+          })
+          .map(m => {
+            const id = cleanModelId(m.name);
+            const ctx = m.inputTokenLimit ? ` • ${Math.round(m.inputTokenLimit / 1000)}k ctx` : '';
+            const dn = (m.displayName && m.displayName !== id) ? `${m.displayName} — ` : '';
+            return { id, label: `${dn}${id}${ctx}` };
+          });
+      } else if (prov === 'openai') {
+        const res = await fetch('https://api.openai.com/v1/models', {
+          headers: { 'Authorization': `Bearer ${key}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data?.error?.message || `Clé OpenAI refusée (${res.status})`);
+        models = (Array.isArray(data.data) ? data.data : [])
+          .filter(m => {
+            const id = String(m.id || '').toLowerCase();
+            return /^(gpt-|o1|o3|o4|chatgpt-)/.test(id) && !/(realtime|audio|tts|transcribe|embedding|moderation|dall-e|whisper|sora|image|instruct)/.test(id);
+          })
+          .map(m => ({ id: m.id, label: m.id }));
+      } else if (prov === 'claude') {
+        const res = await fetch('https://api.anthropic.com/v1/models', {
+          headers: {
+            'x-api-key': key,
+            'anthropic-version': '2023-06-01',
+            'anthropic-dangerous-direct-browser-access': 'true'
+          }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data?.error?.message || `Clé Claude refusée (${res.status})`);
+        models = (Array.isArray(data.data) ? data.data : []).map(m => ({
+          id: m.id,
+          label: m.display_name ? `${m.display_name} — ${m.id}` : m.id
+        }));
+      } else if (prov === 'mistral') {
+        const res = await fetch('https://api.mistral.ai/v1/models', {
+          headers: { 'Authorization': `Bearer ${key}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data?.error?.message || data?.message || `Clé Mistral refusée (${res.status})`);
+        models = (Array.isArray(data.data) ? data.data : [])
+          .filter(m => m.capabilities?.completion_chat !== false && !/(embed|moderation|ocr)/i.test(m.id || ''))
+          .map(m => ({ id: m.id, label: m.name && m.name !== m.id ? `${m.name} — ${m.id}` : m.id }));
+      } else if (prov === 'ollama') {
+        const base = (LocalConfig.ollamaUrl || 'http://localhost:11434').trim().replace(/\/+$/, '');
+        let ok = false;
+        try {
+          const r1 = await fetch(`${base}/v1/models`);
+          if (r1.ok) {
+            const d1 = await r1.json();
+            models = (Array.isArray(d1.data) ? d1.data : []).map(m => ({ id: m.id, label: m.id }));
+            ok = true;
+          }
+        } catch {}
+        if (!ok) {
+          const r2 = await fetch(`${base}/api/tags`);
+          if (!r2.ok) throw new Error(`Serveur local injoignable (${r2.status})`);
+          const d2 = await r2.json();
+          models = (Array.isArray(d2.models) ? d2.models : []).map(m => ({ id: m.name, label: m.name }));
+        }
+      }
 
-      UIState.liveGeminiModels = usable;
-      try { localStorage.setItem(GEMINI_MODELS_CACHE, JSON.stringify(usable)); } catch {}
+      // Déduplication + tri intelligent
+      const uniq = new Map();
+      for (const m of models) {
+        if (m.id && !uniq.has(m.id)) uniq.set(m.id, m);
+      }
+      const sorted = Array.from(uniq.values()).sort(
+        (a, b) => modelPriorityScore(b.id) - modelPriorityScore(a.id) || a.id.localeCompare(b.id)
+      );
 
-      if (usable.length > 0 && !usable.some(m => m.id === LocalConfig.model) && !UIState.customModelMode) {
-        LocalConfig.model = usable[0].id;
+      // Ignorer si l'utilisateur a déjà changé de clé entre-temps
+      if (sig !== currentKeySignature()) return [];
+
+      UIState.detectedModels = sorted;
+      UIState.detectedKeySig = sig;
+      UIState.detectError = sorted.length === 0 ? 'Aucun modèle compatible trouvé sur cette clé.' : '';
+
+      if (sorted.length > 0 && !sorted.some(m => m.id === LocalConfig.model)) {
+        LocalConfig.model = sorted[0].id;
+      } else if (sorted.length === 0) {
+        LocalConfig.model = '';
+      }
+
+      saveLocalConfig();
+      saveDetectedCache(sig, sorted);
+
+      if (!silent) {
+        if (sorted.length > 0) Host.options.onToast?.(`${sorted.length} modèle${sorted.length > 1 ? 's' : ''} détecté${sorted.length > 1 ? 's' : ''} sur ta clé API !`, 'ok');
+        else Host.options.onToast?.('Aucun modèle compatible détecté sur cette clé.', 'error');
+      }
+      return sorted;
+    } catch (err) {
+      if (sig === currentKeySignature()) {
+        UIState.detectedModels = [];
+        UIState.detectedKeySig = '';
+        UIState.detectError = err.message || 'Impossible de contacter l’API.';
+        LocalConfig.model = '';
         saveLocalConfig();
       }
-      if (!silent) Host.options.onToast?.(`${usable.length} modèles Gemini détectés sur ta clé API !`, 'ok');
-      return usable;
-    } catch (err) {
-      if (!silent) Host.options.onToast?.(err.message, 'error');
+      if (!silent) Host.options.onToast?.(err.message || 'Échec de la détection des modèles.', 'error');
       return [];
     } finally {
-      UIState.loadingModels = false;
-      if (Host.mounted) render();
+      UIState.detectingModels = false;
+      if (Host.mounted) renderAndRestoreFocus(preserveFocusId);
     }
   }
 
-  function getProviderModelOptions() {
-    const prov = LocalConfig.provider;
-    if (prov === 'gemini' && UIState.liveGeminiModels.length > 0) {
-      const seen = new Set(UIState.liveGeminiModels.map(m => m.id));
-      const extras = PROVIDERS.gemini.models.filter(m => !seen.has(m.id));
-      return { live: UIState.liveGeminiModels, presets: extras };
+  function scheduleAutoDetect(focusId) {
+    clearTimeout(UIState.detectDebounce);
+    UIState.detectDebounce = setTimeout(() => {
+      if (hasCredentials() && currentKeySignature() !== UIState.detectedKeySig) {
+        detectAvailableModels({ silent: false, preserveFocusId: focusId });
+      }
+    }, 650);
+  }
+
+  function renderAndRestoreFocus(focusId) {
+    const active = document.activeElement;
+    const keepId = focusId && active && active.id === focusId ? focusId : null;
+    const selStart = keepId ? active.selectionStart : null;
+    const selEnd = keepId ? active.selectionEnd : null;
+    render();
+    if (keepId) {
+      const next = Host.rootEl?.querySelector(`#${keepId}`);
+      if (next) {
+        next.focus();
+        try { if (selStart !== null) next.setSelectionRange(selStart, selEnd); } catch {}
+      }
     }
-    return { live: [], presets: (PROVIDERS[prov] || PROVIDERS.gemini).models };
   }
 
   // --- STOCKAGE LOCAL INDEXEDDB ---
@@ -828,8 +954,8 @@
     const key = (LocalConfig.apiKey || '').trim();
     const model = cleanModelId(LocalConfig.model);
 
-    if (prov !== 'ollama' && !key) throw new Error('Renseigne ta clé API dans ⚙ Config IA (BYOK).');
-    if (!model) throw new Error('Choisis ou saisis un ID de modèle dans ⚙ Config IA.');
+    if (prov !== 'ollama' && !key) throw new Error('Renseigne ta clé API dans ⚙ Config IA.');
+    if (!model) throw new Error('Aucun modèle détecté : vérifie ta clé API dans ⚙ Config IA.');
     if (attachment && attachment.kind === 'pdf' && !provMeta.supportsPdf) {
       throw new Error(`Le fournisseur ${prov} ne lit pas les PDF nativement. Sélectionne Google Gemini ou Claude.`);
     }
@@ -866,12 +992,7 @@
         }
       );
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        if (res.status === 404) {
-          throw new Error(`Le modèle « ${model} » n'est pas exposé sous cet ID sur ta clé API Gemini. Clique sur « ↻ Charger tous mes modèles » dans ⚙ Config IA pour afficher les IDs exacts disponibles.`);
-        }
-        throw new Error(data?.error?.message || `Erreur Gemini (${res.status})`);
-      }
+      if (!res.ok) throw new Error(data?.error?.message || `Erreur Gemini (${res.status})`);
       const txt = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
       if (!txt) throw new Error('Réponse vide reçue de Gemini.');
       return txt;
@@ -1311,12 +1432,18 @@ Retourne UNIQUEMENT un JSON valide :
 
   function render() {
     if (!Host.mounted || !Host.rootEl) return;
-    const okCfg = isConfigured();
+    const ready = isReadyToGenerate();
     const provInfo = PROVIDERS[LocalConfig.provider] || PROVIDERS.gemini;
-    const showCfg = UIState.showSettings || !okCfg;
-    const { live, presets } = getProviderModelOptions();
-    const allKnownIds = new Set([...live, ...presets].map(m => m.id));
-    const isCustomSelected = UIState.customModelMode || (LocalConfig.model && !allKnownIds.has(LocalConfig.model));
+    const showCfg = UIState.showSettings || !ready;
+    const detected = UIState.detectedModels;
+
+    const statusBadge = UIState.detectingModels
+      ? `<span class="ai2-badge ai2-b-info">⏳ Détection des modèles…</span>`
+      : ready
+        ? `<span class="ai2-badge ai2-b-ok">● ${esc(LocalConfig.model)}</span>`
+        : hasCredentials()
+          ? `<span class="ai2-badge ai2-b-err">Aucun modèle détecté</span>`
+          : `<span class="ai2-badge ai2-b-warn">Clé API requise</span>`;
 
     let html = `
       <div class="ai2-card" style="padding:0.8rem 1rem;">
@@ -1330,9 +1457,7 @@ Retourne UNIQUEMENT un JSON valide :
             <button type="button" class="${UIState.tab === 'history' ? 'active' : ''}" data-t="history">Historique (${State.history.length})</button>
           </div>
           <div class="ai2-row">
-            ${okCfg
-              ? `<span class="ai2-badge ai2-b-ok">● ${esc(LocalConfig.model)}</span>`
-              : `<span class="ai2-badge ai2-b-warn">Clé API requise</span>`}
+            ${statusBadge}
             <button type="button" class="ai2-btn ai2-btn-sm" id="ai2-toggle-cfg">${showCfg ? 'Masquer config' : '⚙ Config IA'}</button>
           </div>
         </div>
@@ -1356,46 +1481,42 @@ Retourne UNIQUEMENT un JSON valide :
         <div class="ai2-card">
           <div class="ai2-btw" style="margin-bottom:0.8rem;">
             <div>
-              <strong style="font-size:0.96rem;">Configuration IA (BYOK — Tous modèles Gemini & Multi-fournisseurs)</strong>
-              <div class="ai2-mut">Ta clé reste uniquement sur cet appareil. Clique sur <strong>↻ Charger tous mes modèles</strong> pour récupérer en direct chaque modèle ouvert sur ta clé Google AI Studio.</div>
+              <strong style="font-size:0.96rem;">Configuration IA (Auto-détection directe sur ta clé API)</strong>
+              <div class="ai2-mut">Colle ta clé API : Centralstud détecte automatiquement et affiche <strong>uniquement les modèles réellement disponibles</strong> sur ton compte.</div>
             </div>
             <a href="${esc(provInfo.helpUrl)}" target="_blank" rel="noopener noreferrer" class="ai2-btn ai2-btn-sm">Obtenir une clé ↗</a>
           </div>
           <div class="ai2-g3" style="margin-bottom:0.75rem;">
             <div>
-              <label class="ai2-lbl">Fournisseur</label>
+              <label class="ai2-lbl">1. Fournisseur</label>
               <select class="ai2-sel" id="ai2-prov">
                 ${Object.entries(PROVIDERS).map(([k, v]) => `<option value="${k}" ${k === LocalConfig.provider ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}
               </select>
             </div>
             <div>
-              <label class="ai2-lbl">Modèle ${LocalConfig.provider === 'gemini' && live.length > 0 ? `(${live.length} détectés sur ta clé)` : ''}</label>
-              <select class="ai2-sel" id="ai2-model">
-                ${live.length > 0 ? `
-                  <optgroup label="Modèles actifs sur ta clé API Google (${live.length})">
-                    ${live.map(m => `<option value="${esc(m.id)}" ${!isCustomSelected && m.id === LocalConfig.model ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
-                  </optgroup>
-                ` : ''}
-                ${presets.length > 0 ? `
-                  <optgroup label="${live.length > 0 ? 'Autres présélections (Helium, Neon, Argon, Carbon…)' : 'Modèles présélectionnés'}">
-                    ${presets.map(m => `<option value="${esc(m.id)}" ${!isCustomSelected && m.id === LocalConfig.model ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
-                  </optgroup>
-                ` : ''}
-                <option value="__custom__" ${isCustomSelected ? 'selected' : ''}>✎ Saisir un ID de modèle personnalisé…</option>
-              </select>
-            </div>
-            <div>
-              <label class="ai2-lbl">${LocalConfig.provider === 'ollama' ? 'URL Ollama locale' : 'Clé API (privée)'}</label>
+              <label class="ai2-lbl">2. ${LocalConfig.provider === 'ollama' ? 'URL Ollama / LM Studio' : 'Clé API (privée, 100 % locale)'}</label>
               ${LocalConfig.provider === 'ollama'
                 ? `<input type="url" class="ai2-in" id="ai2-ollama-url" value="${esc(LocalConfig.ollamaUrl)}" placeholder="http://localhost:11434">`
                 : `<input type="password" class="ai2-in" id="ai2-key" value="${esc(LocalConfig.apiKey)}" placeholder="${esc(provInfo.keyHint)}">`}
             </div>
+            <div>
+              <label class="ai2-lbl">
+                3. Modèle disponible
+                ${detected.length > 0 ? `<span style="color:#6ee7b7;font-weight:700;">(${detected.length} détecté${detected.length > 1 ? 's' : ''})</span>` : ''}
+              </label>
+              <select class="ai2-sel" id="ai2-model" ${detected.length === 0 || UIState.detectingModels ? 'disabled' : ''}>
+                ${UIState.detectingModels
+                  ? `<option value="">⏳ Détection des modèles en cours…</option>`
+                  : detected.length === 0
+                    ? `<option value="">${hasCredentials() ? 'Aucun modèle détecté — clique sur Actualiser' : 'Entre ta clé API pour détecter tes modèles…'}</option>`
+                    : detected.map(m => `<option value="${esc(m.id)}" ${m.id === LocalConfig.model ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
+              </select>
+            </div>
           </div>
 
-          ${isCustomSelected ? `
-            <div style="margin-bottom:0.75rem;">
-              <label class="ai2-lbl">ID exact du modèle API (ex : <code>gemini-helium</code>, <code>gemini-neon</code>, <code>gemini-3.5-pro-preview</code>…)</label>
-              <input type="text" class="ai2-in" id="ai2-custom-model" value="${esc(LocalConfig.model)}" placeholder="Tape l'identifiant exact du modèle…">
+          ${UIState.detectError ? `
+            <div style="margin-bottom:0.75rem;padding:0.55rem 0.8rem;border-radius:10px;background:rgba(244,63,94,0.12);border:1px solid rgba(251,113,133,0.38);color:#fda4af;font-size:0.82rem;">
+              ⚠ ${esc(UIState.detectError)}
             </div>
           ` : ''}
 
@@ -1416,13 +1537,11 @@ Retourne UNIQUEMENT un JSON valide :
             </div>
           </div>
           <div class="ai2-row">
-            <button type="button" class="ai2-btn ai2-btn-pri ai2-btn-sm" id="ai2-save-cfg">Enregistrer</button>
-            ${LocalConfig.provider === 'gemini' ? `
-              <button type="button" class="ai2-btn ai2-btn-ok ai2-btn-sm" id="ai2-fetch-models" ${UIState.loadingModels ? 'disabled' : ''}>
-                ${UIState.loadingModels ? '⏳ Chargement…' : '↻ Charger tous mes modèles Gemini'}
-              </button>
-            ` : ''}
-            <button type="button" class="ai2-btn ai2-btn-sm" id="ai2-test-cfg" ${UIState.busy ? 'disabled' : ''}>Tester la connexion</button>
+            <button type="button" class="ai2-btn ai2-btn-ok ai2-btn-sm" id="ai2-detect-btn" ${UIState.detectingModels ? 'disabled' : ''}>
+              ${UIState.detectingModels ? '⏳ Détection…' : '↻ Détecter les modèles de ma clé'}
+            </button>
+            <button type="button" class="ai2-btn ai2-btn-pri ai2-btn-sm" id="ai2-save-cfg" ${!ready ? 'disabled' : ''}>Valider et fermer</button>
+            <button type="button" class="ai2-btn ai2-btn-sm" id="ai2-test-cfg" ${UIState.busy || !ready ? 'disabled' : ''}>Tester ce modèle</button>
             ${LocalConfig.apiKey ? `<button type="button" class="ai2-btn ai2-btn-err ai2-btn-sm" id="ai2-wipe-key">Effacer la clé</button>` : ''}
           </div>
         </div>
@@ -1440,7 +1559,7 @@ Retourne UNIQUEMENT un JSON valide :
         <div class="ai2-card">
           <div class="ai2-btw" style="margin-bottom:0.75rem;">
             <strong style="font-size:0.98rem;">Générateur de QCM d'examen</strong>
-            <button type="button" class="ai2-btn ai2-btn-warn ai2-btn-sm" id="ai2-qcm-rem" ${UIState.busy ? 'disabled' : ''}>🎯 Générer depuis mes erreurs QCM</button>
+            <button type="button" class="ai2-btn ai2-btn-warn ai2-btn-sm" id="ai2-qcm-rem" ${UIState.busy || !ready ? 'disabled' : ''}>🎯 Générer depuis mes erreurs QCM</button>
           </div>
           <div class="ai2-g4" style="margin-bottom:0.75rem;">
             <div><label class="ai2-lbl">Matière</label><input type="text" class="ai2-in" id="ai2-q-sub" value="${esc(UIState.qcmSubject)}"></div>
@@ -1467,7 +1586,7 @@ Retourne UNIQUEMENT un JSON valide :
           <textarea class="ai2-ta" id="ai2-q-src" placeholder="Colle un passage de cours ou des notes complémentaires…">${esc(UIState.qcmSource)}</textarea>
           <div class="ai2-btw" style="margin-top:0.8rem;">
             <span class="ai2-mut">Tu pourras injecter la banque directement dans QCM & Examens.</span>
-            <button type="button" class="ai2-btn ai2-btn-pri" id="ai2-q-run" ${UIState.busy ? 'disabled' : ''}>✦ Générer les ${UIState.qcmCount} questions</button>
+            <button type="button" class="ai2-btn ai2-btn-pri" id="ai2-q-run" ${UIState.busy || !ready ? 'disabled' : ''}>✦ Générer les ${UIState.qcmCount} questions</button>
           </div>
         </div>
       `;
@@ -1526,7 +1645,7 @@ Retourne UNIQUEMENT un JSON valide :
           <textarea class="ai2-ta" id="ai2-s-src" placeholder="Colle ton cours ou laisse vide si tu utilises le fichier chargé au-dessus…">${esc(UIState.studioSource)}</textarea>
           <div class="ai2-btw" style="margin-top:0.8rem;">
             <span class="ai2-mut">Adapté automatiquement au niveau <strong>${esc(LocalConfig.level)}</strong>.</span>
-            <button type="button" class="ai2-btn ai2-btn-pri" id="ai2-s-run" ${UIState.busy ? 'disabled' : ''}>✦ Générer</button>
+            <button type="button" class="ai2-btn ai2-btn-pri" id="ai2-s-run" ${UIState.busy || !ready ? 'disabled' : ''}>✦ Générer</button>
           </div>
         </div>
       `;
@@ -1610,7 +1729,7 @@ Retourne UNIQUEMENT un JSON valide :
           <textarea class="ai2-ta" id="ai2-p-topics" placeholder="Clique sur « Importer UE & Lacunes » ci-dessus ou liste tes matières…">${esc(UIState.planTopics)}</textarea>
           <div class="ai2-btw" style="margin-top:0.8rem;">
             <span class="ai2-mut">Génère une check-list interactive exportable dans ton agenda (.ics).</span>
-            <button type="button" class="ai2-btn ai2-btn-pri" id="ai2-p-run" ${UIState.busy ? 'disabled' : ''}>✦ Construire mon planning</button>
+            <button type="button" class="ai2-btn ai2-btn-pri" id="ai2-p-run" ${UIState.busy || !ready ? 'disabled' : ''}>✦ Construire mon planning</button>
           </div>
         </div>
       `;
@@ -1676,8 +1795,8 @@ Retourne UNIQUEMENT un JSON valide :
               </label>
             </div>
             <div class="ai2-row">
-              <button type="button" class="ai2-btn ai2-btn-pri ai2-btn-sm" id="ai2-tu-start" ${UIState.busy ? 'disabled' : ''}>▶ Nouvelle séance</button>
-              <button type="button" class="ai2-btn ai2-btn-ok ai2-btn-sm" id="ai2-tu-report" ${UIState.busy || UIState.tutorMessages.length < 2 ? 'disabled' : ''}>📋 Bilan & Note</button>
+              <button type="button" class="ai2-btn ai2-btn-pri ai2-btn-sm" id="ai2-tu-start" ${UIState.busy || !ready ? 'disabled' : ''}>▶ Nouvelle séance</button>
+              <button type="button" class="ai2-btn ai2-btn-ok ai2-btn-sm" id="ai2-tu-report" ${UIState.busy || !ready || UIState.tutorMessages.length < 2 ? 'disabled' : ''}>📋 Bilan & Note</button>
             </div>
           </div>
 
@@ -1703,8 +1822,8 @@ Retourne UNIQUEMENT un JSON valide :
 
           <div class="ai2-row" style="flex-wrap:nowrap;">
             ${hasSpeech ? `<button type="button" class="ai2-btn ${UIState.tutorListening ? 'ai2-btn-err' : ''}" id="ai2-tu-mic" title="Répondre à l'oral">${UIState.tutorListening ? '⏹ Stop' : '🎤'}</button>` : ''}
-            <input type="text" class="ai2-in" id="ai2-tu-in" placeholder="Ta réponse (ou utilise le micro 🎤)…" value="${esc(UIState.tutorInput)}" ${UIState.busy ? 'disabled' : ''}>
-            <button type="button" class="ai2-btn ai2-btn-pri" id="ai2-tu-send" ${UIState.busy ? 'disabled' : ''}>Envoyer</button>
+            <input type="text" class="ai2-in" id="ai2-tu-in" placeholder="Ta réponse (ou utilise le micro 🎤)…" value="${esc(UIState.tutorInput)}" ${UIState.busy || !ready ? 'disabled' : ''}>
+            <button type="button" class="ai2-btn ai2-btn-pri" id="ai2-tu-send" ${UIState.busy || !ready ? 'disabled' : ''}>Envoyer</button>
           </div>
         </div>
       `;
@@ -1744,7 +1863,7 @@ Retourne UNIQUEMENT un JSON valide :
           <textarea class="ai2-ta" id="ai2-e-text" style="min-height:175px;" placeholder="Rédige ou colle ta réponse ici…">${esc(UIState.essayText)}</textarea>
           <div class="ai2-btw" style="margin-top:0.8rem;">
             <span class="ai2-mut">${UIState.essayText.trim().split(/\s+/).filter(Boolean).length} mots</span>
-            <button type="button" class="ai2-btn ai2-btn-pri" id="ai2-e-run" ${UIState.busy ? 'disabled' : ''}>✦ Corriger ma copie</button>
+            <button type="button" class="ai2-btn ai2-btn-pri" id="ai2-e-run" ${UIState.busy || !ready ? 'disabled' : ''}>✦ Corriger ma copie</button>
           </div>
         </div>
       `;
@@ -1838,75 +1957,67 @@ Retourne UNIQUEMENT un JSON valide :
     r.querySelector('#ai2-toggle-cfg')?.addEventListener('click', () => { UIState.showSettings = !UIState.showSettings; render(); });
     r.querySelector('#ai2-abort')?.addEventListener('click', () => { UIState.abortCtrl?.abort(); });
 
-    // Config BYOK & Détection de modèles Gemini
-    r.querySelector('#ai2-prov')?.addEventListener('change', (e) => {
+    // Config BYOK & Auto-détection stricte
+    r.querySelector('#ai2-prov')?.addEventListener('change', async (e) => {
       LocalConfig.provider = e.target.value;
-      UIState.customModelMode = false;
-      const opts = getProviderModelOptions();
-      LocalConfig.model = (opts.live[0] || opts.presets[0])?.id || '';
+      clearDetectedModels();
       saveLocalConfig();
       render();
+      if (hasCredentials()) await detectAvailableModels({ silent: false });
     });
-    r.querySelector('#ai2-model')?.addEventListener('change', (e) => {
-      if (e.target.value === '__custom__') {
-        UIState.customModelMode = true;
-      } else {
-        UIState.customModelMode = false;
-        LocalConfig.model = cleanModelId(e.target.value);
-        saveLocalConfig();
+
+    r.querySelector('#ai2-key')?.addEventListener('input', (e) => {
+      LocalConfig.apiKey = e.target.value.trim();
+      saveLocalConfig();
+      if (!hasCredentials()) {
+        clearDetectedModels();
+        renderAndRestoreFocus('ai2-key');
+        return;
       }
-      render();
+      scheduleAutoDetect('ai2-key');
     });
-    r.querySelector('#ai2-custom-model')?.addEventListener('input', (e) => {
+
+    r.querySelector('#ai2-ollama-url')?.addEventListener('input', (e) => {
+      LocalConfig.ollamaUrl = e.target.value.trim();
+      saveLocalConfig();
+      scheduleAutoDetect('ai2-ollama-url');
+    });
+
+    r.querySelector('#ai2-model')?.addEventListener('change', (e) => {
       LocalConfig.model = cleanModelId(e.target.value);
       saveLocalConfig();
+      render();
     });
+
     r.querySelector('#ai2-level')?.addEventListener('change', (e) => { LocalConfig.level = e.target.value; saveLocalConfig(); });
-    r.querySelector('#ai2-major')?.addEventListener('input', (e) => { LocalConfig.major = e.target.value; });
-    r.querySelector('#ai2-temp')?.addEventListener('input', (e) => { LocalConfig.temperature = Number(e.target.value); });
+    r.querySelector('#ai2-major')?.addEventListener('input', (e) => { LocalConfig.major = e.target.value; saveLocalConfig(); });
+    r.querySelector('#ai2-temp')?.addEventListener('input', (e) => { LocalConfig.temperature = Number(e.target.value); saveLocalConfig(); });
 
-    r.querySelector('#ai2-fetch-models')?.addEventListener('click', async () => {
-      const k = r.querySelector('#ai2-key');
-      if (k) { LocalConfig.apiKey = k.value.trim(); saveLocalConfig(); }
-      await fetchGeminiModels(false);
-    });
-
-    r.querySelector('#ai2-save-cfg')?.addEventListener('click', async () => {
+    r.querySelector('#ai2-detect-btn')?.addEventListener('click', async () => {
       const k = r.querySelector('#ai2-key');
       const o = r.querySelector('#ai2-ollama-url');
-      const cm = r.querySelector('#ai2-custom-model');
       if (k) LocalConfig.apiKey = k.value.trim();
       if (o) LocalConfig.ollamaUrl = o.value.trim();
-      if (cm && cm.value.trim()) LocalConfig.model = cleanModelId(cm.value);
       saveLocalConfig();
-      if (LocalConfig.provider === 'gemini' && LocalConfig.apiKey && UIState.liveGeminiModels.length === 0) {
-        await fetchGeminiModels(true);
-      }
+      await detectAvailableModels({ silent: false });
+    });
+
+    r.querySelector('#ai2-save-cfg')?.addEventListener('click', () => {
+      saveLocalConfig();
       UIState.showSettings = false;
-      Host.options.onToast?.(`Configuration enregistrée (${LocalConfig.model}).`, 'ok');
+      Host.options.onToast?.(`Modèle actif : ${LocalConfig.model}`, 'ok');
       render();
     });
 
     r.querySelector('#ai2-wipe-key')?.addEventListener('click', () => {
       LocalConfig.apiKey = '';
-      UIState.liveGeminiModels = [];
-      try { localStorage.removeItem(GEMINI_MODELS_CACHE); } catch {}
-      saveLocalConfig();
+      clearDetectedModels();
+      Host.options.onToast?.('Clé API effacée.', 'info');
       render();
     });
 
     r.querySelector('#ai2-test-cfg')?.addEventListener('click', async () => {
-      const k = r.querySelector('#ai2-key');
-      const o = r.querySelector('#ai2-ollama-url');
-      const cm = r.querySelector('#ai2-custom-model');
-      if (k) LocalConfig.apiKey = k.value.trim();
-      if (o) LocalConfig.ollamaUrl = o.value.trim();
-      if (cm && cm.value.trim()) LocalConfig.model = cleanModelId(cm.value);
-      saveLocalConfig();
-      if (LocalConfig.provider === 'gemini' && LocalConfig.apiKey) {
-        await fetchGeminiModels(true);
-      }
-      await runWithStatus(`Test de connexion (${LocalConfig.model})…`, async () => {
+      await runWithStatus(`Test de ${LocalConfig.model}…`, async () => {
         await callLLM([{ role: 'user', content: 'Réponds uniquement par OK.' }], { temperature: 0 });
         UIState.showSettings = false;
         Host.options.onToast?.(`Connexion réussie avec ${LocalConfig.model} !`, 'ok');
@@ -2108,14 +2219,16 @@ Retourne UNIQUEMENT un JSON valide :
       Host.mounted = true;
       render();
 
-      if (LocalConfig.provider === 'gemini' && LocalConfig.apiKey && UIState.liveGeminiModels.length === 0) {
-        fetchGeminiModels(true);
+      // Auto-détection au montage si une clé existe déjà et n'a pas encore été scannée
+      if (hasCredentials() && currentKeySignature() !== UIState.detectedKeySig) {
+        detectAvailableModels({ silent: true });
       }
       return this;
     },
 
     unmount() {
       clearInterval(UIState.timerId);
+      clearTimeout(UIState.detectDebounce);
       UIState.abortCtrl?.abort();
       try { Host.recognition?.stop(); } catch {}
       try { window.speechSynthesis?.cancel(); } catch {}
@@ -2126,9 +2239,9 @@ Retourne UNIQUEMENT un JSON valide :
 
     getSummary() {
       return {
-        configured: isConfigured(),
+        configured: isReadyToGenerate(),
         provider: LocalConfig.provider,
-        model: LocalConfig.model,
+        model: LocalConfig.model || 'Non détecté',
         historyCount: State.historyCount
       };
     },
