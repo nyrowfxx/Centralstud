@@ -159,7 +159,7 @@
         </div>
         <div>
           <div class="brand-name">Centralstud</div>
-          <div class="brand-ver">v0.5 • Cloud & Mail</div>
+          <div class="brand-ver">v0.6 • Analytique & Notes</div>
         </div>
       </div>
 
@@ -197,7 +197,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
           Mail Fac
         </span>
-        <span class="pill pill-live">Nouveau</span>
+        <span class="pill">Actif</span>
       </button>
       <button class="nav-item" data-view="fsrs">
         <span class="nav-left">
@@ -212,6 +212,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
           Analytique & Notes
         </span>
+        <span class="pill pill-live">Nouveau</span>
       </button>
       <button class="nav-item" data-view="deepwork">
         <span class="nav-left">
@@ -261,12 +262,12 @@
   <script src="./edt-module.js"></script>
   <script src="./courses-module.js"></script>
   <script src="./mail-module.js"></script>
+  <script src="./analytics-module.js"></script>
 
   <script>
     (function () {
       // === CONFIGURATION SUPABASE ===
-      // Remplis ces deux valeurs avec ta Project URL (https://xxxxx.supabase.co)
-      // et ta Publishable Key (sb_publishable_...) — JAMAIS la Secret Key !
+      // Uniquement la Project URL racine (sans /rest/v1/) et la Publishable Key (JAMAIS la Secret Key)
       const DEFAULT_SUPABASE_URL = 'https://dfdiarelvwjgovoptaso.supabase.co';
       const DEFAULT_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4LFjlmjSYYZYgUUPT_Qwvw_w5Exce2J';
       const DEFAULT_MAIL_DOMAIN = '';
@@ -323,7 +324,7 @@
 
       function saveCloudConfig(url, anonKey, mailDomain) {
         Cloud.cfg = {
-          url: (url || '').trim().replace(/\/+$/, ''),
+          url: (url || '').trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, ''),
           anonKey: (anonKey || '').trim(),
           mailDomain: (mailDomain || DEFAULT_MAIL_DOMAIN).trim()
         };
@@ -431,6 +432,9 @@
         const mail = (window.MailModule && typeof window.MailModule.getPayload === 'function')
           ? window.MailModule.getPayload()
           : null;
+        const analytics = (window.AnalyticsModule && typeof window.AnalyticsModule.getPayload === 'function')
+          ? window.AnalyticsModule.getPayload()
+          : null;
 
         return {
           version: 2,
@@ -438,7 +442,8 @@
           qcm,
           edt,
           courses,
-          mail
+          mail,
+          analytics
         };
       }
 
@@ -489,6 +494,9 @@
             if (p.mail && window.MailModule && typeof window.MailModule.loadPayload === 'function') {
               await window.MailModule.loadPayload(p.mail);
             }
+            if (p.analytics && window.AnalyticsModule && typeof window.AnalyticsModule.loadPayload === 'function') {
+              await window.AnalyticsModule.loadPayload(p.analytics, { merge: true });
+            }
             Cloud.lastSyncAt = data.updated_at || new Date().toISOString();
             if (!silent) showToast('Progression récupérée depuis ton compte Supabase.', 'ok');
           } else {
@@ -533,7 +541,7 @@
             updateAccountChrome();
             if (Cloud.user && Cloud.user.id !== prevId) {
               await pullFromSupabase(false);
-              if (currentView === 'settings' || currentView === 'overview' || currentView === 'mail') {
+              if (['settings', 'overview', 'mail', 'analytics'].includes(currentView)) {
                 navigate(currentView);
               }
             }
@@ -548,17 +556,19 @@
         if (window.EDTModule) { try { window.EDTModule.unmount(); } catch {} }
         if (window.CoursesModule) { try { window.CoursesModule.unmount(); } catch {} }
         if (window.MailModule) { try { window.MailModule.unmount(); } catch {} }
+        if (window.AnalyticsModule) { try { window.AnalyticsModule.unmount(); } catch {} }
       }
 
       async function renderOverview() {
-        const [edtSum, crsSum, mailSum] = await Promise.all([
+        const [edtSum, crsSum, mailSum, anSum] = await Promise.all([
           window.EDTModule ? window.EDTModule.initSilent().catch(() => null) : null,
           window.CoursesModule ? window.CoursesModule.initSilent().catch(() => null) : null,
           window.MailModule ? window.MailModule.initSilent({
             getSupabase: () => Cloud.client,
             getUser: () => Cloud.user,
             getMailDomain: () => Cloud.cfg.mailDomain
-          }).catch(() => null) : null
+          }).catch(() => null) : null,
+          window.AnalyticsModule ? window.AnalyticsModule.initSilent().catch(() => null) : null
         ]);
 
         const nextEv = edtSum && (edtSum.currentEvent || edtSum.nextEvent);
@@ -573,6 +583,10 @@
         const mailText = mailSum && mailSum.totalCount > 0
           ? `<strong>${mailSum.unreadCount} non lu${mailSum.unreadCount > 1 ? 's' : ''}</strong> sur ${mailSum.totalCount} message${mailSum.totalCount > 1 ? 's' : ''}.`
           : `Reçois les mails de ta fac par transfert automatique sans jamais donner ton mot de passe ENT.`;
+
+        const anText = anSum && anSum.avg != null
+          ? `Moyenne actuelle : <strong>${anSum.avg.toFixed(2).replace('.', ',')} / 20</strong> • ${anSum.ectsValidated}/${anSum.ectsTotal} ECTS validés (${anSum.gradesCount} notes).`
+          : `Suis tes moyennes par UE/coefficients, simule tes partiels et repère tes lacunes QCM.`;
 
         root.innerHTML = `
           <div class="dash-grid">
@@ -592,24 +606,27 @@
               <div class="card-foot"><button class="btn btn-primary" data-goto="subjects">Ouvrir mes cours →</button></div>
             </div>
             <div class="card">
+              <h2>Analytique & Notes</h2>
+              <p class="muted">${anText}</p>
+              <div class="card-foot"><button class="btn btn-primary" data-goto="analytics">Voir mes notes →</button></div>
+            </div>
+            <div class="card">
               <h2>Mail Fac (Transfert auto)</h2>
               <p class="muted">${mailText}</p>
               <div class="card-foot"><button class="btn btn-primary" data-goto="mail">Ouvrir mes mails →</button></div>
             </div>
-          </div>
-          <div class="card">
-            <div class="between">
-              <div>
-                <h2 style="margin-bottom:0.25rem;">${Cloud.user ? `Compte connecté : ${Cloud.user.email}` : 'Synchronise toute ta progression avec un compte Supabase'}</h2>
-                <p class="muted" style="margin:0;">
-                  ${Cloud.user
-                    ? 'Tes QCM, ton lien EDT, tes matières/notes et ta boîte mail sont reliés à ton compte multi-appareils.'
-                    : 'Mode Local-First actif. Crée un compte gratuit dans Compte & Cloud pour retrouver ta progression sur PC et téléphone.'}
-                </p>
+            <div class="card">
+              <h2>${Cloud.user ? 'Synchronisation Cloud active' : 'Compte & Synchro Supabase'}</h2>
+              <p class="muted">
+                ${Cloud.user
+                  ? `Connecté en tant que <strong>${Cloud.user.email}</strong>. QCM, EDT, cours, notes et mails sont reliés à ton compte.`
+                  : 'Mode Local-First actif. Crée un compte gratuit pour retrouver ta progression sur PC et téléphone.'}
+              </p>
+              <div class="card-foot">
+                <button class="btn ${Cloud.user ? '' : 'btn-primary'}" data-goto="settings">
+                  ${Cloud.user ? 'Gérer mon compte' : 'Créer un compte / Se connecter →'}
+                </button>
               </div>
-              <button class="btn ${Cloud.user ? '' : 'btn-primary'}" data-goto="settings">
-                ${Cloud.user ? 'Gérer mon compte' : 'Créer un compte / Se connecter →'}
-              </button>
             </div>
           </div>
         `;
@@ -627,7 +644,7 @@
               ${!hasKeys ? `
                 <p class="muted">Renseigne d'abord la <strong>Project URL</strong> et la <strong>Publishable Key</strong> de ton projet Supabase dans la carte à droite pour activer la création de compte.</p>
               ` : Cloud.user ? `
-                <p class="muted">Connecté en tant que <strong>${Cloud.user.email}</strong>.<br>Toute ta progression (QCM, EDT, arborescence/notes de cours et préférences) est stockée sur ton compte.</p>
+                <p class="muted">Connecté en tant que <strong>${Cloud.user.email}</strong>.<br>Toute ta progression (QCM, EDT, cours, notes et préférences) est stockée sur ton compte.</p>
                 <div class="row" style="margin-bottom:0.85rem;">
                   <button type="button" class="btn btn-primary" id="btn-sync-push">⬆ Sauvegarder maintenant</button>
                   <button type="button" class="btn" id="btn-sync-pull">⬇ Recharger depuis le Cloud</button>
@@ -793,12 +810,20 @@
             onOpenCloudSettings: () => navigate('settings'),
             onToast: (m, t) => showToast(m, t)
           });
+        } else if (view === 'analytics') {
+          if (!window.AnalyticsModule) {
+            root.innerHTML = `<div class="err-box"><h2>Fichier <code>analytics-module.js</code> introuvable</h2></div>`;
+            return;
+          }
+          root.innerHTML = `<div id="module-analytics-root"></div>`;
+          await window.AnalyticsModule.mount('#module-analytics-root', {
+            onUpdate: () => scheduleCloudSync(),
+            onToast: (m, t) => showToast(m, t)
+          });
         } else if (view === 'settings') {
           renderSettings();
         } else if (view === 'fsrs') {
           renderPlaceholder('Révision FSRS', 'Répétition espacée adaptative pour ancrer vos notions.', 'module-fsrs-root');
-        } else if (view === 'analytics') {
-          renderPlaceholder('Analytique & Notes', 'Suivi de moyenne par UE, coefficients et progression.', 'module-analytics-root');
         } else if (view === 'deepwork') {
           renderPlaceholder('Deep Work', 'Sessions Pomodoro et minuteur de concentration.', 'module-deepwork-root');
         }
