@@ -1,5 +1,5 @@
 /**
- * CoursesModule — Bibliothèque centrale de cours (Tous formats • Local-First IndexedDB)
+ * CoursesModule — Hub central de cours (Local-First IndexedDB) avec gestion complète des Années & Semestres
  * API publique (window.CoursesModule) :
  *   - initSilent()
  *   - mount(target, options)
@@ -13,358 +13,210 @@
 
   const STYLE_ID = 'courses-module-styles';
   const DB_NAME = 'centralstud_courses_db';
-  const DB_VERSION = 1;
-
-  const SUBJECT_COLORS = [
-    '#38bdf8', '#34d399', '#a78bfa', '#fb7185',
-    '#fbbf24', '#f97316', '#2dd4bf', '#818cf8'
-  ];
-
-  const CATEGORY_META = {
-    pdf:   { label: 'PDF',       badge: 'PDF',   color: '#fb7185', bg: 'rgba(244, 63, 94, 0.16)' },
-    slide: { label: 'Diapos',    badge: 'DIAPO', color: '#f97316', bg: 'rgba(249, 115, 22, 0.16)' },
-    doc:   { label: 'Word/Doc',  badge: 'DOC',   color: '#60a5fa', bg: 'rgba(59, 130, 246, 0.18)' },
-    sheet: { label: 'Tableur',   badge: 'SHEET', color: '#34d399', bg: 'rgba(16, 185, 129, 0.16)' },
-    text:  { label: 'Texte/MD',  badge: 'TXT',   color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.16)' },
-    image: { label: 'Images',    badge: 'IMG',   color: '#c084fc', bg: 'rgba(192, 132, 252, 0.16)' },
-    media: { label: 'Audio/Vid', badge: 'MEDIA', color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.16)' },
-    other: { label: 'Autres',    badge: 'FILE',  color: '#94a3b8', bg: 'rgba(148, 163, 184, 0.16)' }
-  };
+  const META_KEY = 'library_state';
+  const COLORS = ['#38bdf8', '#34d399', '#a78bfa', '#fb7185', '#fbbf24', '#f97316', '#2dd4bf', '#818cf8'];
 
   const MODULE_CSS = `
-    .crs-mod {
-      --crs-surface: rgba(15, 23, 42, 0.78);
-      --crs-surface-alt: rgba(10, 17, 30, 0.76);
-      --crs-panel: #0c1526;
-      --crs-border: rgba(148, 179, 214, 0.16);
-      --crs-border-strong: rgba(148, 179, 214, 0.28);
-      --crs-border-glow: rgba(56, 189, 248, 0.45);
-      --crs-text: #f1f5f9;
-      --crs-text-sec: #cbd5e1;
-      --crs-muted: #8ca0bc;
-      --crs-primary: #38bdf8;
-      --crs-primary-soft: rgba(56, 189, 248, 0.14);
-      --crs-grad: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-      --crs-ok: #34d399;
-      --crs-err: #fb7185;
-      color: var(--crs-text);
+    .cr-mod {
+      --cr-surf: rgba(15, 23, 42, 0.78);
+      --cr-alt: rgba(10, 17, 30, 0.82);
+      --cr-bd: rgba(148, 179, 214, 0.16);
+      --cr-bd-hi: rgba(56, 189, 248, 0.45);
+      --cr-txt: #f1f5f9;
+      --cr-sec: #cbd5e1;
+      --cr-mut: #8ca0bc;
+      --cr-pri: #38bdf8;
+      --cr-pri-bg: rgba(56, 189, 248, 0.14);
+      --cr-grad: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+      color: var(--cr-txt);
       font-family: inherit;
+      position: relative;
     }
-    .crs-mod * { box-sizing: border-box; }
-    .crs-hidden { display: none !important; }
+    .cr-mod * { box-sizing: border-box; }
+    .cr-hide { display: none !important; }
+    .cr-row { display: flex; align-items: center; gap: 0.48rem; flex-wrap: wrap; }
+    .cr-btw { display: flex; align-items: center; justify-content: space-between; gap: 0.7rem; flex-wrap: wrap; }
+    .cr-card {
+      background: var(--cr-surf); backdrop-filter: blur(16px);
+      border: 1px solid var(--cr-bd); border-radius: 16px; padding: 0.9rem 1.05rem; margin-bottom: 0.95rem;
+    }
+    .cr-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.34rem;
+      min-height: 34px; padding: 0.34rem 0.78rem; border-radius: 10px;
+      border: 1px solid var(--cr-bd); background: var(--cr-alt);
+      color: var(--cr-txt); font-family: inherit; font-size: 0.82rem; font-weight: 600;
+      cursor: pointer; text-decoration: none; transition: all 0.14s; white-space: nowrap;
+    }
+    .cr-btn:hover:not(:disabled) { border-color: var(--cr-bd-hi); background: var(--cr-pri-bg); }
+    .cr-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .cr-btn-pri { background: var(--cr-grad); border-color: rgba(147,197,253,0.4); color: #fff; }
+    .cr-btn-ok { background: rgba(16,185,129,0.16); border-color: rgba(52,211,153,0.4); color: #6ee7b7; }
+    .cr-btn-err { background: rgba(244,63,94,0.15); border-color: rgba(251,113,133,0.4); color: #fda4af; }
+    .cr-btn-sm { min-height: 28px; padding: 0.2rem 0.56rem; font-size: 0.76rem; border-radius: 8px; }
+    .cr-icon-btn {
+      min-height: 24px; width: 24px; padding: 0; border-radius: 6px;
+      border: 1px solid transparent; background: transparent; color: var(--cr-mut);
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 0.76rem;
+    }
+    .cr-icon-btn:hover { color: #fff; border-color: var(--cr-bd-hi); background: var(--cr-pri-bg); }
+    .cr-in, .cr-sel, .cr-ta {
+      width: 100%; min-height: 34px; padding: 0.4rem 0.68rem; border-radius: 9px;
+      border: 1px solid var(--cr-bd); background: rgba(7, 13, 25, 0.86);
+      color: var(--cr-txt); font-family: inherit; font-size: 0.84rem;
+    }
+    .cr-in:focus, .cr-sel:focus, .cr-ta:focus { outline: none; border-color: var(--cr-pri); }
+    .cr-ta { resize: vertical; line-height: 1.5; }
+    .cr-lbl { display: block; font-size: 0.76rem; font-weight: 600; color: var(--cr-sec); margin-bottom: 0.26rem; }
+    .cr-mut { color: var(--cr-mut); font-size: 0.8rem; }
+    .cr-badge {
+      display: inline-flex; align-items: center; gap: 0.28rem; padding: 0.16rem 0.52rem;
+      border-radius: 999px; font-size: 0.71rem; font-weight: 700;
+      background: var(--cr-alt); color: var(--cr-sec); border: 1px solid var(--cr-bd);
+    }
+    .cr-b-info { background: var(--cr-pri-bg); color: #7dd3fc; border-color: var(--cr-bd-hi); cursor: pointer; }
+    .cr-b-warn { background: rgba(245,158,11,0.14); color: #fcd34d; border-color: rgba(251,191,36,0.35); }
+    .cr-b-ok { background: rgba(16,185,129,0.15); color: #6ee7b7; border-color: rgba(52,211,153,0.35); }
 
-    .crs-layout {
-      display: grid;
-      grid-template-columns: 270px minmax(0, 1fr);
-      gap: 1rem;
-      align-items: start;
+    .cr-layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 0.95rem; align-items: start; }
+    .cr-side, .cr-main {
+      background: var(--cr-surf); border: 1px solid var(--cr-bd); border-radius: 16px;
+      padding: 0.85rem; backdrop-filter: blur(16px);
     }
-    .crs-card {
-      background: var(--crs-surface);
-      backdrop-filter: blur(16px);
-      border: 1px solid var(--crs-border);
-      border-radius: 16px;
-      padding: 1rem 1.1rem;
-      margin-bottom: 1rem;
+    .cr-side { position: sticky; top: 76px; max-height: calc(100vh - 96px); overflow-y: auto; }
+    .cr-nav-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.4rem;
+      padding: 0.46rem 0.62rem; border-radius: 10px; border: 1px solid transparent;
+      cursor: pointer; font-size: 0.83rem; font-weight: 600; color: var(--cr-sec); margin-bottom: 0.2rem;
+      transition: all 0.12s;
     }
-    .crs-row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-    .crs-between { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; flex-wrap: wrap; }
+    .cr-nav-item:hover { background: rgba(56,189,248,0.08); color: #fff; }
+    .cr-nav-item.active { background: var(--cr-pri-bg); border-color: var(--cr-bd-hi); color: #fff; }
+    .cr-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+    .cr-sub-meta { font-size: 0.68rem; color: var(--cr-mut); font-weight: 600; display: block; margin-top: 1px; }
+    .cr-sub-acts { display: flex; align-items: center; gap: 2px; opacity: 0.72; }
+    .cr-nav-item:hover .cr-sub-acts, .cr-nav-item.active .cr-sub-acts { opacity: 1; }
+    .cr-ch-list { margin: 0.12rem 0 0.38rem 0.95rem; padding-left: 0.55rem; border-left: 1px solid var(--cr-bd); }
+    .cr-ch-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.35rem;
+      padding: 0.3rem 0.5rem; border-radius: 7px; font-size: 0.79rem; color: var(--cr-mut); cursor: pointer; margin-bottom: 0.1rem;
+    }
+    .cr-ch-item:hover { background: rgba(56,189,248,0.07); color: var(--cr-txt); }
+    .cr-ch-item.active { background: rgba(56,189,248,0.14); color: #7dd3fc; font-weight: 700; }
 
-    .crs-btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 0.38rem;
-      min-height: 36px; padding: 0.38rem 0.82rem; border-radius: 10px;
-      border: 1px solid var(--crs-border); background: var(--crs-surface-alt);
-      color: var(--crs-text); font-family: inherit; font-size: 0.83rem; font-weight: 600;
-      cursor: pointer; text-decoration: none; transition: all 0.14s;
+    .cr-drop {
+      border: 1.5px dashed rgba(148,189,230,0.3); border-radius: 13px; padding: 1.15rem;
+      text-align: center; background: rgba(7,13,25,0.45); margin-bottom: 0.9rem; transition: all 0.15s;
     }
-    .crs-btn:hover:not(:disabled) { border-color: var(--crs-border-glow); background: var(--crs-primary-soft); }
-    .crs-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .crs-btn-primary { background: var(--crs-grad); border-color: rgba(147,197,253,0.38); color: #fff; }
-    .crs-btn-primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--crs-grad); }
-    .crs-btn-danger { background: rgba(244, 63, 94, 0.15); border-color: rgba(251,113,133,0.4); color: #fda4af; }
-    .crs-btn-sm { min-height: 30px; padding: 0.22rem 0.6rem; font-size: 0.78rem; }
-    .crs-icon-btn {
-      width: 30px; height: 30px; padding: 0; border-radius: 8px;
-      border: 1px solid var(--crs-border); background: rgba(8, 14, 25, 0.7);
-      color: var(--crs-text-sec); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
-      font-size: 0.85rem; transition: all 0.14s;
-    }
-    .crs-icon-btn:hover { border-color: var(--crs-border-glow); color: #fff; background: var(--crs-primary-soft); }
-    .crs-icon-btn.starred { color: #fbbf24; border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.12); }
+    .cr-drop.drag { border-color: var(--cr-pri); background: rgba(56,189,248,0.12); }
 
-    .crs-input, .crs-select, .crs-textarea {
-      width: 100%; min-height: 36px; padding: 0.45rem 0.72rem;
-      border-radius: 10px; border: 1px solid var(--crs-border);
-      background: rgba(7, 13, 25, 0.82); color: var(--crs-text);
-      font-family: inherit; font-size: 0.86rem;
+    .cr-files { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.75rem; }
+    .cr-file {
+      background: var(--cr-alt); border: 1px solid var(--cr-bd); border-radius: 13px;
+      padding: 0.8rem; cursor: pointer; transition: all 0.14s; display: flex; flex-direction: column; gap: 0.42rem;
     }
-    .crs-textarea { min-height: 110px; resize: vertical; line-height: 1.5; }
-    .crs-input:focus, .crs-select:focus, .crs-textarea:focus {
-      outline: none; border-color: var(--crs-primary); box-shadow: 0 0 0 3px rgba(56,189,248,0.14);
-    }
-    .crs-label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--crs-text-sec); margin-bottom: 0.3rem; }
-    .crs-muted { color: var(--crs-muted); font-size: 0.82rem; }
-
-    /* Panneau arborescence Matières / Chapitres */
-    .crs-tree-panel {
-      position: sticky; top: 76px;
-      background: var(--crs-surface); border: 1px solid var(--crs-border);
-      border-radius: 16px; padding: 0.9rem;
-    }
-    .crs-tree-sec {
-      font-size: 0.69rem; font-weight: 800; letter-spacing: 0.08em;
-      text-transform: uppercase; color: var(--crs-muted);
-      padding: 0.65rem 0.45rem 0.35rem; display: flex; align-items: center; justify-content: space-between;
-    }
-    .crs-tree-btn {
-      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 0.45rem;
-      padding: 0.48rem 0.6rem; border-radius: 10px; border: 1px solid transparent;
-      background: transparent; color: var(--crs-text-sec); font-family: inherit;
-      font-size: 0.84rem; font-weight: 600; cursor: pointer; text-align: left;
-      transition: all 0.12s; margin-bottom: 2px;
-    }
-    .crs-tree-btn:hover { background: rgba(56,189,248,0.08); color: #fff; }
-    .crs-tree-btn.active { background: var(--crs-primary-soft); border-color: var(--crs-border-glow); color: #fff; }
-    .crs-tree-left { display: flex; align-items: center; gap: 0.5rem; min-width: 0; flex: 1; }
-    .crs-tree-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .crs-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
-    .crs-cnt {
-      font-size: 0.71rem; font-weight: 700; padding: 1px 6px; border-radius: 999px;
-      background: rgba(148,179,214,0.12); color: var(--crs-muted); flex-shrink: 0;
-    }
-    .crs-chap-list { padding-left: 1.15rem; margin: 2px 0 6px; border-left: 1px dashed rgba(148,179,214,0.22); margin-left: 0.8rem; }
-    .crs-chap-btn { font-size: 0.79rem; padding: 0.34rem 0.55rem; }
-
-    .crs-storage-box {
-      margin-top: 0.85rem; padding-top: 0.75rem; border-top: 1px solid var(--crs-border);
-      font-size: 0.76rem; color: var(--crs-muted);
-    }
-    .crs-bar-track {
-      height: 6px; border-radius: 999px; background: rgba(148,179,214,0.14);
-      overflow: hidden; margin-top: 0.4rem;
-    }
-    .crs-bar-fill { height: 100%; background: var(--crs-grad); border-radius: 999px; }
-
-    /* Zone de dépôt universelle */
-    .crs-dropzone {
-      border: 1.5px dashed rgba(56, 189, 248, 0.38);
-      border-radius: 14px;
-      padding: 1.15rem 1.25rem;
-      background: linear-gradient(135deg, rgba(14, 27, 47, 0.72), rgba(10, 17, 30, 0.78));
-      display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
-      margin-bottom: 1rem; transition: all 0.15s;
-    }
-    .crs-dropzone.dragover {
-      border-color: #38bdf8;
-      background: rgba(56, 189, 248, 0.16);
-      box-shadow: 0 0 24px rgba(56, 189, 248, 0.22);
+    .cr-file:hover { border-color: var(--cr-bd-hi); transform: translateY(-1px); }
+    .cr-file-name { font-weight: 700; font-size: 0.86rem; word-break: break-word; line-height: 1.32; }
+    .cr-ext {
+      font-family: ui-monospace, monospace; font-size: 0.68rem; font-weight: 800; text-transform: uppercase;
+      padding: 0.14rem 0.42rem; border-radius: 6px; background: var(--cr-pri-bg); color: #7dd3fc;
     }
 
-    /* Filtres formats */
-    .crs-chips { display: flex; gap: 0.38rem; flex-wrap: wrap; margin-top: 0.7rem; }
-    .crs-chip {
-      padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 0.76rem; font-weight: 700;
-      border: 1px solid var(--crs-border); background: rgba(7, 13, 25, 0.65);
-      color: var(--crs-text-sec); cursor: pointer; transition: all 0.12s;
+    /* Lecteur */
+    .cr-viewer-grid { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 0.9rem; align-items: start; }
+    .cr-stage {
+      background: rgba(6, 11, 22, 0.9); border: 1px solid var(--cr-bd); border-radius: 13px;
+      min-height: 460px; overflow: hidden; display: flex; flex-direction: column;
     }
-    .crs-chip:hover { border-color: var(--crs-border-glow); color: #fff; }
-    .crs-chip.active { background: var(--crs-primary-soft); border-color: var(--crs-border-glow); color: #7dd3fc; }
+    .cr-iframe { width: 100%; height: 68vh; min-height: 460px; border: none; background: #1e293b; }
+    .cr-doc { padding: 1.2rem 1.35rem; max-height: 70vh; overflow-y: auto; line-height: 1.62; font-size: 0.91rem; color: #e2e8f0; }
+    .cr-doc h1, .cr-doc h2, .cr-doc h3 { color: #fff; margin: 1em 0 0.4em; }
+    .cr-doc h1 { font-size: 1.32rem; border-bottom: 1px solid var(--cr-bd); padding-bottom: 0.25rem; margin-top: 0; }
+    .cr-doc h2 { font-size: 1.1rem; color: #7dd3fc; }
+    .cr-doc blockquote { border-left: 3px solid var(--cr-pri); background: rgba(56,189,248,0.08); padding: 0.5rem 0.85rem; margin: 0.7em 0; border-radius: 0 8px 8px 0; }
+    .cr-doc code { background: rgba(56,189,248,0.14); color: #7dd3fc; padding: 1px 5px; border-radius: 5px; font-family: ui-monospace, monospace; font-size: 0.85em; }
+    .cr-doc pre { background: #040812; border: 1px solid var(--cr-bd); border-radius: 10px; padding: 0.8rem; overflow-x: auto; }
+    .cr-doc pre code { background: none; padding: 0; color: #e2e8f0; }
+    .cr-doc table, .cr-table { width: 100%; border-collapse: collapse; font-size: 0.81rem; margin: 0.6rem 0; }
+    .cr-doc th, .cr-doc td, .cr-table th, .cr-table td { border: 1px solid var(--cr-bd); padding: 0.4rem 0.6rem; text-align: left; }
+    .cr-doc th, .cr-table th { background: rgba(56,189,248,0.14); color: #fff; position: sticky; top: 0; }
 
-    /* Grille & Liste de fichiers */
-    .crs-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
-      gap: 0.85rem;
+    .cr-slide {
+      margin: 1rem; padding: 1.6rem 1.8rem; border-radius: 14px; min-height: 320px;
+      background: linear-gradient(155deg, #13223b 0%, #0b1426 100%); border: 1px solid var(--cr-bd-hi);
+      white-space: pre-wrap; line-height: 1.62; font-size: 0.96rem;
     }
-    .crs-file-card {
-      background: var(--crs-surface-alt);
-      border: 1px solid var(--crs-border);
-      border-radius: 14px;
-      padding: 0.9rem;
-      display: flex; flex-direction: column; gap: 0.55rem;
-      cursor: pointer; transition: all 0.14s; position: relative;
+    .cr-thumbs { display: flex; gap: 0.4rem; overflow-x: auto; padding: 0.65rem 1rem; border-top: 1px solid var(--cr-bd); }
+    .cr-thumb {
+      padding: 0.28rem 0.62rem; border-radius: 8px; border: 1px solid var(--cr-bd);
+      background: var(--cr-alt); color: var(--cr-sec); font-size: 0.76rem; font-weight: 700; cursor: pointer; flex-shrink: 0;
     }
-    .crs-file-card:hover {
-      border-color: var(--crs-border-glow);
-      transform: translateY(-2px);
-      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
-    }
-    .crs-ext-badge {
-      display: inline-flex; align-items: center; justify-content: center;
-      padding: 0.24rem 0.52rem; border-radius: 8px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.72rem; font-weight: 800; letter-spacing: 0.03em;
-      border: 1px solid transparent; text-transform: uppercase;
-    }
-    .crs-file-title {
-      font-size: 0.9rem; font-weight: 700; line-height: 1.32; color: #fff;
-      word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-    }
-    .crs-file-meta { font-size: 0.75rem; color: var(--crs-muted); display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
-    .crs-tag {
-      font-size: 0.7rem; font-weight: 600; padding: 1px 6px; border-radius: 6px;
-      background: rgba(56, 189, 248, 0.12); color: #7dd3fc;
-    }
+    .cr-thumb.active { background: var(--cr-pri-bg); border-color: var(--cr-bd-hi); color: #7dd3fc; }
 
-    .crs-list-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; flex-wrap: wrap;
-      padding: 0.7rem 0.9rem; border-radius: 12px; border: 1px solid var(--crs-border);
-      background: var(--crs-surface-alt); margin-bottom: 0.5rem; cursor: pointer; transition: all 0.12s;
-    }
-    .crs-list-row:hover { border-color: var(--crs-border-glow); background: rgba(18, 30, 52, 0.88); }
+    .cr-panel { background: var(--cr-alt); border: 1px solid var(--cr-bd); border-radius: 13px; padding: 0.85rem; display: flex; flex-direction: column; gap: 0.7rem; }
 
-    /* Visionneuse plein écran modale */
-    .crs-viewer-bg {
-      position: fixed; inset: 0; z-index: 9999;
-      background: rgba(4, 8, 18, 0.86); backdrop-filter: blur(8px);
+    /* Modale */
+    .cr-modal-bg {
+      position: fixed; inset: 0; z-index: 9999; background: rgba(4, 9, 18, 0.78); backdrop-filter: blur(6px);
       display: flex; align-items: center; justify-content: center; padding: 1rem;
     }
-    .crs-viewer {
-      width: min(1240px, 98vw); height: min(90vh, 920px);
-      background: #0b1324; border: 1px solid var(--crs-border-glow);
-      border-radius: 18px; display: flex; flex-direction: column; overflow: hidden;
-      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
+    .cr-modal {
+      width: min(540px, 96vw); max-height: 88vh; overflow-y: auto;
+      background: #0f172a; border: 1px solid var(--cr-bd-hi); border-radius: 16px;
+      padding: 1.2rem 1.35rem; box-shadow: 0 24px 60px rgba(0,0,0,0.62);
     }
-    .crs-viewer-top {
-      padding: 0.75rem 1.05rem; border-bottom: 1px solid var(--crs-border);
-      background: rgba(15, 23, 42, 0.95);
-      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;
-    }
-    .crs-viewer-body {
-      flex: 1; min-height: 0; display: grid;
-      grid-template-columns: minmax(0, 1fr) 320px;
-    }
-    .crs-viewer-body.no-notes { grid-template-columns: minmax(0, 1fr); }
-    .crs-stage {
-      min-height: 0; overflow: auto; background: #070d19;
-      display: flex; flex-direction: column; position: relative;
-    }
-    .crs-notes-pane {
-      border-left: 1px solid var(--crs-border); background: #0e172a;
-      padding: 1rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.85rem;
+    .cr-g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; }
+    .cr-mgr-row { display: flex; align-items: center; gap: 0.45rem; margin-bottom: 0.45rem; }
+    .cr-toast-in {
+      position: fixed; bottom: 1.2rem; right: 1.2rem; z-index: 10005;
+      padding: 0.58rem 0.95rem; border-radius: 11px; background: #0f172a;
+      border: 1px solid var(--cr-bd-hi); color: #e0f2fe; font-size: 0.83rem; font-weight: 600;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.5);
     }
 
-    /* Styles des rendus internes (PDF, Docx, Slides, Tableur, Markdown, Code) */
-    .crs-pdf-frame { width: 100%; height: 100%; border: none; background: #1e293b; flex: 1; min-height: 520px; }
-    .crs-doc-paper {
-      max-width: 820px; width: 100%; margin: 1.5rem auto; padding: 2rem 2.3rem;
-      background: #111c30; border: 1px solid var(--crs-border); border-radius: 14px;
-      color: #e2e8f0; line-height: 1.68; font-size: 0.95rem;
+    @media (max-width: 980px) {
+      .cr-layout, .cr-viewer-grid { grid-template-columns: 1fr; }
+      .cr-side { position: static; max-height: none; }
     }
-    .crs-doc-paper h1, .crs-doc-paper h2, .crs-doc-paper h3 { color: #fff; margin-top: 1.25em; margin-bottom: 0.5em; }
-    .crs-doc-paper h1 { font-size: 1.55rem; border-bottom: 1px solid var(--crs-border); padding-bottom: 0.35rem; }
-    .crs-doc-paper h2 { font-size: 1.25rem; color: #7dd3fc; }
-    .crs-doc-paper h3 { font-size: 1.06rem; }
-    .crs-doc-paper p { margin: 0.55em 0; }
-    .crs-doc-paper ul, .crs-doc-paper ol { padding-left: 1.4rem; margin: 0.6em 0; }
-    .crs-doc-paper blockquote {
-      margin: 0.8em 0; padding: 0.6rem 1rem; border-left: 3px solid #38bdf8;
-      background: rgba(56, 189, 248, 0.08); border-radius: 0 8px 8px 0;
-    }
-    .crs-doc-paper pre {
-      background: #070d19; border: 1px solid var(--crs-border); border-radius: 10px;
-      padding: 0.9rem; overflow-x: auto; font-family: ui-monospace, monospace; font-size: 0.84rem;
-    }
-    .crs-doc-paper code {
-      background: rgba(56, 189, 248, 0.14); color: #7dd3fc; padding: 1px 5px; border-radius: 5px;
-      font-family: ui-monospace, monospace; font-size: 0.85em;
-    }
-    .crs-doc-paper pre code { background: none; padding: 0; color: #e2e8f0; }
-
-    .crs-table-wrap { padding: 1rem; overflow: auto; flex: 1; }
-    .crs-data-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
-    .crs-data-table th, .crs-data-table td {
-      border: 1px solid var(--crs-border); padding: 0.5rem 0.7rem; text-align: left; vertical-align: top;
-    }
-    .crs-data-table tr:first-child th, .crs-data-table thead th {
-      background: rgba(56, 189, 248, 0.14); color: #fff; font-weight: 700; position: sticky; top: 0;
-    }
-    .crs-data-table tr:nth-child(even) td { background: rgba(15, 23, 42, 0.5); }
-
-    /* Lecteur Diaporama (.pptx / .odp) */
-    .crs-slide-wrap { flex: 1; display: flex; flex-direction: column; padding: 1.15rem; gap: 0.9rem; }
-    .crs-slide-stage {
-      flex: 1; max-width: 920px; width: 100%; margin: 0 auto;
-      background: linear-gradient(155deg, #13223b 0%, #0d172a 100%);
-      border: 1px solid var(--crs-border-glow); border-radius: 16px;
-      padding: 2rem 2.4rem; display: flex; flex-direction: column; justify-content: flex-start;
-      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.45); overflow-y: auto;
-    }
-    .crs-slide-num {
-      font-family: ui-monospace, monospace; font-size: 0.76rem; font-weight: 700;
-      color: #38bdf8; margin-bottom: 0.6rem; text-transform: uppercase; letter-spacing: 0.06em;
-    }
-    .crs-slide-title { font-size: 1.5rem; font-weight: 800; color: #fff; margin: 0 0 1rem; line-height: 1.3; }
-    .crs-slide-bullets { margin: 0; padding-left: 1.35rem; color: #e2e8f0; font-size: 1rem; line-height: 1.65; }
-    .crs-slide-bullets li { margin-bottom: 0.5rem; }
-    .crs-slide-notes {
-      margin-top: auto; padding-top: 1rem; border-top: 1px dashed var(--crs-border-strong);
-      font-size: 0.84rem; color: var(--crs-text-sec);
-    }
-    .crs-slide-nav {
-      display: flex; align-items: center; justify-content: center; gap: 0.65rem; flex-wrap: wrap;
-    }
-    .crs-slide-thumbs {
-      display: flex; gap: 0.4rem; overflow-x: auto; padding: 0.25rem 0; justify-content: center;
-    }
-    .crs-thumb {
-      min-width: 36px; height: 28px; border-radius: 7px; border: 1px solid var(--crs-border);
-      background: var(--crs-surface-alt); color: var(--crs-text-sec); font-size: 0.76rem; font-weight: 700; cursor: pointer;
-    }
-    .crs-thumb.active { background: var(--crs-grad); color: #fff; border-color: transparent; }
-
-    /* Petites modales formulaire */
-    .crs-modal-sm {
-      width: min(490px, 95vw); background: #0f172a;
-      border: 1px solid var(--crs-border-glow); border-radius: 16px;
-      padding: 1.25rem 1.35rem; box-shadow: 0 24px 60px rgba(0,0,0,0.6);
-    }
-
-    .crs-toast {
-      position: fixed; bottom: 1.25rem; right: 1.25rem; z-index: 10001;
-      padding: 0.65rem 1rem; border-radius: 12px;
-      background: #0f172a; border: 1px solid var(--crs-border-glow);
-      color: #fff; font-size: 0.84rem; font-weight: 600;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
-    }
-
-    @media (max-width: 960px) {
-      .crs-layout { grid-template-columns: 1fr; }
-      .crs-tree-panel { position: static; }
-      .crs-viewer-body { grid-template-columns: 1fr; }
-      .crs-notes-pane { border-left: none; border-top: 1px solid var(--crs-border); max-height: 260px; }
-    }
+    @media (max-width: 560px) { .cr-g2 { grid-template-columns: 1fr; } }
   `;
 
+  function detectDefaultYear() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const start = now.getMonth() >= 7 ? y : y - 1;
+    return `${start}-${start + 1}`;
+  }
+
+  function defaultYearsList(cur) {
+    const start = parseInt(String(cur).slice(0, 4), 10) || new Date().getFullYear();
+    return [`${start - 1}-${start}`, `${start}-${start + 1}`, `${start + 1}-${start + 2}`];
+  }
+
   const State = {
-    subjects: [], // { id, name, code, color, createdAt }
-    chapters: [], // { id, subjectId, name, createdAt }
+    years: defaultYearsList(detectDefaultYear()),
+    semesters: ['Semestre 1', 'Semestre 2'],
+    currentYear: detectDefaultYear(),
+    currentSemester: 'Semestre 1',
+    subjects: [], // { id, name, color, year, semester }
+    chapters: [], // { id, subjectId, name }
     files: []     // { id, subjectId, chapterId, name, ext, mime, size, category, tags, notes, starred, addedAt, lastOpenedAt }
   };
 
   const UIState = {
-    filterMode: 'all', // 'all' | 'starred' | 'recent' | 'subject' | 'chapter' | 'unclassified'
-    activeSubjectId: null,
-    activeChapterId: null,
-    categoryFilter: 'all',
+    filterYear: 'ALL',
+    filterSemester: 'ALL',
+    selectedSubjectId: 'ALL',
+    selectedChapterId: 'ALL',
+    onlyStarred: false,
     search: '',
-    sortBy: 'recent', // 'recent' | 'name' | 'size'
-    viewMode: 'grid', // 'grid' | 'list'
-    // Visionneuse
-    viewerFileId: null,
-    viewerShowNotes: true,
-    viewerContent: null, // { kind, ... }
-    viewerLoading: false,
-    viewerError: null,
-    viewerSlideIdx: 0,
-    viewerImgZoom: 100,
-    viewerEditingText: false,
-    viewerTextDraft: '',
-    activeObjectUrl: null,
-    // Modales secondaires
-    dialog: null, // { type: 'new-subject' | 'new-chapter' | 'new-note' | 'edit-file', data }
-    toastMsg: null,
-    toastTimer: null
+    selectedFileId: null,
+    editMode: false,
+    editDraft: '',
+    slideIdx: 0,
+    xlsxSheetIdx: 0,
+    imgZoom: 100,
+    dialog: null, // { type: 'new-subject'|'edit-subject'|'new-chapter'|'new-note'|'manage-periods', ... }
+    localToast: ''
   };
 
   const Host = {
@@ -372,7 +224,10 @@
     rootEl: null,
     mounted: false,
     initialized: false,
-    options: { onUpdate: null }
+    objectUrl: null,
+    previewCache: { fileId: null, size: -1, data: null },
+    notesTimer: null,
+    options: { onUpdate: null, onToast: null }
   };
 
   function injectStyles() {
@@ -387,97 +242,137 @@
     return String(s ?? '').replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>').replace(/"/g, '"');
   }
 
-  function uid(prefix) {
-    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-  }
-
-  function normalizeStr(s) {
-    return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function uid(p) {
+    return `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   }
 
   function fmtSize(bytes) {
     const b = Number(bytes) || 0;
     if (b < 1024) return `${b} o`;
-    if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} Ko`;
-    if (b < 1024 * 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(1)} Mo`;
-    return `${(b / (1024 * 1024 * 1024)).toFixed(2)} Go`;
+    if (b < 1048576) return `${(b / 1024).toFixed(1)} Ko`;
+    return `${(b / 1048576).toFixed(1)} Mo`;
   }
 
-  function fmtDate(iso) {
-    if (!iso) return '';
-    try {
-      return new Date(iso).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
-    } catch { return ''; }
+  function shortSem(s) {
+    const m = String(s || '').match(/semestre\s*(\d+)/i);
+    if (m) return `S${m[1]}`;
+    const t = String(s || '').match(/trimestre\s*(\d+)/i);
+    if (t) return `T${t[1]}`;
+    return String(s || '').length > 10 ? String(s).slice(0, 9) + '…' : String(s || '');
   }
 
-  function getExt(filename) {
-    const idx = String(filename || '').lastIndexOf('.');
-    return idx > 0 ? filename.slice(idx + 1).toLowerCase() : '';
+  function notify(msg, type = 'info') {
+    if (typeof Host.options.onToast === 'function') {
+      Host.options.onToast(msg, type);
+      return;
+    }
+    UIState.localToast = msg;
+    const existing = Host.rootEl?.querySelector('#cr-local-toast');
+    if (existing) existing.textContent = msg;
+    else if (Host.rootEl) {
+      const el = document.createElement('div');
+      el.id = 'cr-local-toast';
+      el.className = 'cr-toast-in';
+      el.textContent = msg;
+      Host.rootEl.appendChild(el);
+    }
+    clearTimeout(notify._t);
+    notify._t = setTimeout(() => {
+      UIState.localToast = '';
+      Host.rootEl?.querySelector('#cr-local-toast')?.remove();
+    }, 2800);
   }
 
   function detectCategory(ext, mime) {
     const e = (ext || '').toLowerCase();
     const m = (mime || '').toLowerCase();
     if (e === 'pdf' || m === 'application/pdf') return 'pdf';
-    if (['pptx', 'ppt', 'odp', 'key', 'ppsx'].includes(e)) return 'slide';
-    if (['docx', 'doc', 'odt', 'rtf', 'pages'].includes(e)) return 'doc';
-    if (['xlsx', 'xls', 'ods', 'csv', 'tsv'].includes(e)) return 'sheet';
-    if (['txt', 'md', 'markdown', 'json', 'js', 'ts', 'py', 'html', 'css', 'xml', 'sql', 'tex', 'c', 'cpp', 'java', 'log', 'ini'].includes(e) || m.startsWith('text/')) return 'text';
-    if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif'].includes(e) || m.startsWith('image/')) return 'image';
-    if (['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac', 'mp4', 'webm', 'mov', 'mkv'].includes(e) || m.startsWith('audio/') || m.startsWith('video/')) return 'media';
+    if (['pptx', 'odp'].includes(e)) return 'slides';
+    if (['docx', 'odt'].includes(e)) return 'word';
+    if (['xlsx'].includes(e)) return 'xlsx';
+    if (['csv', 'tsv'].includes(e)) return 'csv';
+    if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp', 'ico'].includes(e) || m.startsWith('image/')) return 'image';
+    if (['mp3', 'm4a', 'wav', 'ogg', 'flac', 'aac'].includes(e) || m.startsWith('audio/')) return 'audio';
+    if (['mp4', 'webm', 'mov', 'ogv'].includes(e) || m.startsWith('video/')) return 'video';
+    if (e === 'zip') return 'zip';
+    if (['txt', 'md', 'markdown', 'json', 'py', 'js', 'ts', 'html', 'css', 'sql', 'tex', 'xml', 'yaml', 'yml', 'log', 'sh', 'c', 'cpp', 'java', 'php', 'r'].includes(e) || m.startsWith('text/')) return 'text';
     return 'other';
   }
 
-  function showToast(msg) {
-    UIState.toastMsg = msg;
-    if (UIState.toastTimer) clearTimeout(UIState.toastTimer);
-    UIState.toastTimer = setTimeout(() => {
-      UIState.toastMsg = null;
-      if (Host.mounted) render();
-    }, 2800);
-    if (Host.mounted) render();
+  function normalizeState() {
+    if (!Array.isArray(State.years) || State.years.length === 0) State.years = defaultYearsList(detectDefaultYear());
+    State.years = Array.from(new Set(State.years.map(x => String(x || '').trim()).filter(Boolean)));
+    if (!State.years.length) State.years = [detectDefaultYear()];
+
+    if (!Array.isArray(State.semesters) || State.semesters.length === 0) State.semesters = ['Semestre 1', 'Semestre 2'];
+    State.semesters = Array.from(new Set(State.semesters.map(x => String(x || '').trim()).filter(Boolean)));
+    if (!State.semesters.length) State.semesters = ['Semestre 1'];
+
+    if (!State.currentYear || !State.years.includes(State.currentYear)) State.currentYear = State.years[0];
+    if (!State.currentSemester || !State.semesters.includes(State.currentSemester)) State.currentSemester = State.semesters[0];
+
+    State.subjects = (Array.isArray(State.subjects) ? State.subjects : []).map((s, idx) => {
+      const yr = String(s.year || '').trim() || State.currentYear;
+      const sem = String(s.semester || '').trim() || State.currentSemester;
+      if (!State.years.includes(yr)) State.years.push(yr);
+      if (!State.semesters.includes(sem)) State.semesters.push(sem);
+      return {
+        ...s,
+        color: s.color || COLORS[idx % COLORS.length],
+        year: yr,
+        semester: sem
+      };
+    });
+    if (!Array.isArray(State.chapters)) State.chapters = [];
+    if (!Array.isArray(State.files)) State.files = [];
+
+    if (UIState.filterYear !== 'ALL' && !State.years.includes(UIState.filterYear)) UIState.filterYear = 'ALL';
+    if (UIState.filterSemester !== 'ALL' && !State.semesters.includes(UIState.filterSemester)) UIState.filterSemester = 'ALL';
   }
 
-  function revokeActiveUrl() {
-    if (UIState.activeObjectUrl) {
-      try { URL.revokeObjectURL(UIState.activeObjectUrl); } catch {}
-      UIState.activeObjectUrl = null;
-    }
-  }
-
-  // --- STOCKAGE LOCAL INDEXEDDB (Métadonnées + Blobs binaires natifs) ---
+  // --- STOCKAGE INDEXEDDB ---
   const Storage = {
     db: null,
     async init() {
       if (this.db) return;
       this.db = await new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        const req = indexedDB.open(DB_NAME, 1);
         req.onupgradeneeded = (e) => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'id' });
-          if (!db.objectStoreNames.contains('blobs')) db.createObjectStore('blobs', { keyPath: 'id' });
+          const d = e.target.result;
+          if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'id' });
+          if (!d.objectStoreNames.contains('blobs')) d.createObjectStore('blobs', { keyPath: 'id' });
         };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
       const saved = await new Promise((resolve) => {
         const tx = this.db.transaction('meta', 'readonly');
-        const req = tx.objectStore('meta').get('library_state');
-        req.onsuccess = () => resolve(req.result || null);
-        req.onerror = () => resolve(null);
+        const r = tx.objectStore('meta').get(META_KEY);
+        r.onsuccess = () => resolve(r.result || null);
+        r.onerror = () => resolve(null);
       });
       if (saved) {
-        State.subjects = Array.isArray(saved.subjects) ? saved.subjects : [];
-        State.chapters = Array.isArray(saved.chapters) ? saved.chapters : [];
-        State.files = Array.isArray(saved.files) ? saved.files : [];
+        if (Array.isArray(saved.years)) State.years = saved.years;
+        if (Array.isArray(saved.semesters)) State.semesters = saved.semesters;
+        if (saved.currentYear) State.currentYear = saved.currentYear;
+        if (saved.currentSemester) State.currentSemester = saved.currentSemester;
+        if (Array.isArray(saved.subjects)) State.subjects = saved.subjects;
+        if (Array.isArray(saved.chapters)) State.chapters = saved.chapters;
+        if (Array.isArray(saved.files)) State.files = saved.files;
       }
+      normalizeState();
     },
     async saveMeta() {
       if (!this.db) await this.init();
-      return new Promise((resolve, reject) => {
+      normalizeState();
+      await new Promise((resolve, reject) => {
         const tx = this.db.transaction('meta', 'readwrite');
         tx.objectStore('meta').put({
-          id: 'library_state',
+          id: META_KEY,
+          years: State.years,
+          semesters: State.semesters,
+          currentYear: State.currentYear,
+          currentSemester: State.currentSemester,
           subjects: State.subjects,
           chapters: State.chapters,
           files: State.files
@@ -485,6 +380,7 @@
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
+      Host.options.onUpdate?.(CoursesModule.getSummary());
     },
     async putBlob(id, blob) {
       if (!this.db) await this.init();
@@ -499,9 +395,9 @@
       if (!this.db) await this.init();
       return new Promise((resolve) => {
         const tx = this.db.transaction('blobs', 'readonly');
-        const req = tx.objectStore('blobs').get(id);
-        req.onsuccess = () => resolve(req.result ? req.result.blob : null);
-        req.onerror = () => resolve(null);
+        const r = tx.objectStore('blobs').get(id);
+        r.onsuccess = () => resolve(r.result?.blob || null);
+        r.onerror = () => resolve(null);
       });
     },
     async deleteBlob(id) {
@@ -515,1325 +411,1087 @@
     }
   };
 
-  // --- LECTEUR ZIP NATIF ZERO-DÉPENDANCE (pour .docx, .pptx, .xlsx, .odt, .odp, .zip) ---
-  const ZipReader = {
-    async inflateRaw(bytes) {
-      if (typeof DecompressionStream === 'undefined') {
-        throw new Error('Ton navigateur ne supporte pas la décompression native (mets-le à jour ou télécharge le fichier).');
-      }
-      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-      return new Uint8Array(await new Response(stream).arrayBuffer());
-    },
-    async open(blob) {
-      const buf = await blob.arrayBuffer();
-      const view = new DataView(buf);
-      const len = buf.byteLength;
-      if (len < 22) throw new Error('Archive trop petite ou corrompue.');
+  // --- LECTEURS NATIFS (ZIP / DOCX / ODT / PPTX / ODP / XLSX / CSV / MD) ---
+  async function inflateRaw(bytes) {
+    if (typeof DecompressionStream === 'undefined') throw new Error('Décompression ZIP non supportée par ce navigateur.');
+    const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(s).arrayBuffer());
+  }
 
-      // Recherche End of Central Directory (0x06054b50)
-      let eocd = -1;
-      const minOff = Math.max(0, len - 65557);
-      for (let i = len - 22; i >= minOff; i--) {
-        if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-      }
-      if (eocd === -1) throw new Error('Structure ZIP introuvable.');
-
-      const cdCount = view.getUint16(eocd + 10, true);
-      const cdOffset = view.getUint32(eocd + 16, true);
-      const decoder = new TextDecoder('utf-8');
-      const entries = new Map();
-
-      let pos = cdOffset;
-      for (let n = 0; n < cdCount && pos + 46 <= len; n++) {
-        if (view.getUint32(pos, true) !== 0x02014b50) break;
-        const method = view.getUint16(pos + 10, true);
-        const compSize = view.getUint32(pos + 20, true);
-        const uncompSize = view.getUint32(pos + 24, true);
-        const nameLen = view.getUint16(pos + 28, true);
-        const extraLen = view.getUint16(pos + 30, true);
-        const commentLen = view.getUint16(pos + 32, true);
-        const lhOffset = view.getUint32(pos + 42, true);
-        const name = decoder.decode(new Uint8Array(buf, pos + 46, nameLen));
-        entries.set(name, { name, method, compSize, uncompSize, lhOffset });
-        pos += 46 + nameLen + extraLen + commentLen;
-      }
-
-      const self = this;
-      return {
-        list: Array.from(entries.values()),
-        has(name) { return entries.has(name); },
-        async readBytes(name) {
-          const e = entries.get(name);
-          if (!e) return null;
-          if (e.lhOffset + 30 > len) throw new Error('Entrée ZIP invalide.');
-          const lhNameLen = view.getUint16(e.lhOffset + 26, true);
-          const lhExtraLen = view.getUint16(e.lhOffset + 28, true);
-          const dataStart = e.lhOffset + 30 + lhNameLen + lhExtraLen;
-          const raw = new Uint8Array(buf, dataStart, e.compSize);
-          if (e.method === 0) return raw;
-          if (e.method === 8) return self.inflateRaw(raw);
-          throw new Error(`Méthode de compression ZIP non supportée (${e.method}).`);
-        },
-        async readText(name) {
-          const bytes = await this.readBytes(name);
-          return bytes ? decoder.decode(bytes) : null;
-        }
-      };
+  async function readZipEntries(blob, filterFn) {
+    const buf = await blob.arrayBuffer();
+    const view = new DataView(buf);
+    const len = buf.byteLength;
+    let eocd = -1;
+    for (let i = len - 22; i >= Math.max(0, len - 65557); i--) {
+      if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
     }
-  };
-
-  // --- PARSEURS DE DOCUMENTS (DOCX, PPTX, XLSX, ODT, ODP, CSV, MARKDOWN) ---
-  const DocParsers = {
-    getAttr(el, name) {
-      if (!el || !el.attributes) return '';
-      for (const a of el.attributes) {
-        if (a.localName === name || a.name === name) return a.value;
+    if (eocd === -1) throw new Error('Fichier ZIP / Office invalide.');
+    const count = view.getUint16(eocd + 10, true);
+    let pos = view.getUint32(eocd + 16, true);
+    const dec = new TextDecoder('utf-8');
+    const items = [];
+    for (let i = 0; i < count && pos + 46 <= len; i++) {
+      if (view.getUint32(pos, true) !== 0x02014b50) break;
+      const method = view.getUint16(pos + 10, true);
+      const compSize = view.getUint32(pos + 20, true);
+      const uncompSize = view.getUint32(pos + 24, true);
+      const nameLen = view.getUint16(pos + 28, true);
+      const extraLen = view.getUint16(pos + 30, true);
+      const commentLen = view.getUint16(pos + 32, true);
+      const lhOffset = view.getUint32(pos + 42, true);
+      const name = dec.decode(new Uint8Array(buf, pos + 46, nameLen));
+      pos += 46 + nameLen + extraLen + commentLen;
+      if (!filterFn || filterFn(name)) items.push({ name, method, compSize, uncompSize, lhOffset });
+    }
+    return {
+      list: items,
+      async readText(entry) {
+        const lhNameLen = view.getUint16(entry.lhOffset + 26, true);
+        const lhExtraLen = view.getUint16(entry.lhOffset + 28, true);
+        const raw = new Uint8Array(buf, entry.lhOffset + 30 + lhNameLen + lhExtraLen, entry.compSize);
+        const bytes = entry.method === 0 ? raw : (entry.method === 8 ? await inflateRaw(raw) : null);
+        return bytes ? dec.decode(bytes) : '';
       }
-      return '';
-    },
-    childrenByLocal(el, local) {
-      return Array.from(el.childNodes || []).filter(n => n.nodeType === 1 && n.localName === local);
-    },
-    descendantsByLocal(el, local) {
-      return Array.from(el.getElementsByTagName('*')).filter(n => n.localName === local);
-    },
+    };
+  }
 
-    async parseDocx(blob) {
-      const zip = await ZipReader.open(blob);
-      const xmlStr = await zip.readText('word/document.xml');
-      if (!xmlStr) throw new Error('Contenu Word introuvable dans ce fichier .docx.');
-      const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
-      const body = this.descendantsByLocal(doc, 'body')[0];
-      if (!body) throw new Error('Document Word vide.');
+  function renderMarkdown(md) {
+    const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
+    let html = '', inCode = false, listType = '', tableRows = [];
+    const flushList = () => { if (listType) { html += `</${listType}>`; listType = ''; } };
+    const flushTbl = () => {
+      if (!tableRows.length) return;
+      const rows = tableRows.filter((r, i) => !(i === 1 && r.every(c => /^:?-{2,}:?$/.test(c.trim()))));
+      html += '<table><thead><tr>' + rows[0].map(c => `<th>${inl(c)}</th>`).join('') + '</tr></thead><tbody>';
+      for (const r of rows.slice(1)) html += '<tr>' + r.map(c => `<td>${inl(c)}</td>`).join('') + '</tr>';
+      html += '</tbody></table>';
+      tableRows = [];
+    };
+    const inl = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    for (const line of lines) {
+      if (line.trim().startsWith('```')) { flushList(); flushTbl(); html += inCode ? '</code></pre>' : '<pre><code>'; inCode = !inCode; continue; }
+      if (inCode) { html += esc(line) + '\n'; continue; }
+      if (/^\s*\|.+\|\s*$/.test(line)) { flushList(); tableRows.push(line.trim().slice(1, -1).split('|').map(c => c.trim())); continue; }
+      else flushTbl();
+      if (!line.trim()) { flushList(); continue; }
+      const hm = line.match(/^(#{1,3})\s+(.*)$/);
+      if (hm) { flushList(); html += `<h${hm[1].length}>${inl(hm[2])}</h${hm[1].length}>`; continue; }
+      if (line.trim().startsWith('> ')) { flushList(); html += `<blockquote>${inl(line.trim().slice(2))}</blockquote>`; continue; }
+      const ul = line.match(/^\s*[-*•]\s+(.*)$/);
+      if (ul) { if (listType !== 'ul') { flushList(); html += '<ul>'; listType = 'ul'; } html += `<li>${inl(ul[1])}</li>`; continue; }
+      const ol = line.match(/^\s*\d+[.)]\s+(.*)$/);
+      if (ol) { if (listType !== 'ol') { flushList(); html += '<ol>'; listType = 'ol'; } html += `<li>${inl(ol[1])}</li>`; continue; }
+      flushList();
+      html += `<p>${inl(line)}</p>`;
+    }
+    flushList(); flushTbl();
+    if (inCode) html += '</code></pre>';
+    return html || '<p class="cr-mut">Document vide.</p>';
+  }
 
+  function parseCsvRows(text) {
+    const first = (text.split('\n')[0] || '');
+    const sep = first.includes(';') ? ';' : first.includes('\t') ? '\t' : ',';
+    return text.replace(/\r\n/g, '\n').split('\n').filter(l => l.trim().length > 0).slice(0, 300).map(row => {
+      const cells = []; let cur = '', q = false;
+      for (let i = 0; i < row.length; i++) {
+        const ch = row[i];
+        if (ch === '"') { if (q && row[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+        else if (ch === sep && !q) { cells.push(cur); cur = ''; }
+        else cur += ch;
+      }
+      cells.push(cur);
+      return cells;
+    });
+  }
+
+  function xmlParagraphs(xml) {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    return Array.from(doc.getElementsByTagName('*')).filter(el => el.localName === 'p' || el.localName === 'h').map(el => (el.textContent || '').trim()).filter(Boolean);
+  }
+
+  function colToIndex(ref) {
+    const m = String(ref || '').match(/^([A-Z]+)/i);
+    if (!m) return 0;
+    let idx = 0;
+    for (const ch of m[1].toUpperCase()) idx = idx * 26 + (ch.charCodeAt(0) - 64);
+    return idx - 1;
+  }
+
+  async function buildPreviewData(file, blob) {
+    const cat = file.category;
+    if (['pdf', 'image', 'audio', 'video'].includes(cat)) {
+      if (Host.objectUrl) URL.revokeObjectURL(Host.objectUrl);
+      Host.objectUrl = URL.createObjectURL(blob);
+      return { kind: cat, url: Host.objectUrl };
+    }
+    if (cat === 'text') {
+      return { kind: 'text', text: await blob.text() };
+    }
+    if (cat === 'csv') {
+      const raw = await blob.text();
+      return { kind: 'csv', raw, rows: parseCsvRows(raw) };
+    }
+    if (cat === 'slides' && file.ext === 'pptx') {
+      const zip = await readZipEntries(blob, n => /^ppt\/(slides\/slide|notesSlides\/notesSlide)\d+\.xml$/i.test(n));
+      const slides = zip.list.filter(e => /slides\/slide\d+\.xml$/i.test(e.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      const notesMap = new Map();
+      for (const n of zip.list.filter(e => /notesSlides\/notesSlide\d+\.xml$/i.test(e.name))) {
+        const num = (n.name.match(/(\d+)\.xml$/) || [])[1];
+        if (num) notesMap.set(num, xmlParagraphs(await zip.readText(n)).join('\n'));
+      }
+      const deck = [];
+      for (const sl of slides) {
+        const num = (sl.name.match(/(\d+)\.xml$/) || [])[1];
+        deck.push({ text: xmlParagraphs(await zip.readText(sl)).join('\n\n') || '(Diapositive vide)', note: notesMap.get(num) || '' });
+      }
+      return { kind: 'slides', deck };
+    }
+    if (cat === 'slides' && file.ext === 'odp') {
+      const zip = await readZipEntries(blob, n => n === 'content.xml');
+      const xml = zip.list[0] ? await zip.readText(zip.list[0]) : '';
+      const doc = new DOMParser().parseFromString(xml, 'application/xml');
+      const pages = Array.from(doc.getElementsByTagName('*')).filter(el => el.localName === 'page');
+      const deck = pages.map(pg => ({
+        text: Array.from(pg.getElementsByTagName('*')).filter(e => e.localName === 'p').map(e => (e.textContent || '').trim()).filter(Boolean).join('\n\n') || '(Diapositive vide)',
+        note: ''
+      }));
+      return { kind: 'slides', deck };
+    }
+    if (cat === 'word') {
+      const target = file.ext === 'odt' ? 'content.xml' : 'word/document.xml';
+      const zip = await readZipEntries(blob, n => n === target);
+      if (!zip.list[0]) return { kind: 'error', msg: 'Contenu Word introuvable.' };
+      const doc = new DOMParser().parseFromString(await zip.readText(zip.list[0]), 'application/xml');
+      const body = Array.from(doc.getElementsByTagName('*')).find(el => el.localName === 'body' || el.localName === 'text') || doc.documentElement;
       let html = '';
-      for (const child of Array.from(body.childNodes)) {
-        if (child.nodeType !== 1) continue;
-        if (child.localName === 'p') {
-          const pPr = this.childrenByLocal(child, 'pPr')[0];
-          const pStyleEl = pPr ? this.childrenByLocal(pPr, 'pStyle')[0] : null;
-          const styleVal = (this.getAttr(pStyleEl, 'val') || '').toLowerCase();
-          const hasNum = Boolean(pPr && this.childrenByLocal(pPr, 'numPr')[0]);
-
-          let pHtml = '';
-          for (const r of this.descendantsByLocal(child, 'r')) {
-            const rPr = this.childrenByLocal(r, 'rPr')[0];
-            const isBold = Boolean(rPr && this.childrenByLocal(rPr, 'b')[0]);
-            const isItalic = Boolean(rPr && this.childrenByLocal(rPr, 'i')[0]);
-            let seg = '';
-            for (const sub of Array.from(r.childNodes)) {
-              if (sub.nodeType !== 1) continue;
-              if (sub.localName === 't') seg += esc(sub.textContent || '');
-              else if (sub.localName === 'tab') seg += ' ';
-              else if (sub.localName === 'br') seg += '<br>';
-            }
-            if (!seg) continue;
-            if (isBold) seg = `<strong>${seg}</strong>`;
-            if (isItalic) seg = `<em>${seg}</em>`;
-            pHtml += seg;
-          }
-          if (!pHtml.trim()) continue;
-
-          if (/^(heading1|titre1|title|titre)$/.test(styleVal)) html += `<h1>${pHtml}</h1>`;
-          else if (/^(heading2|titre2|subtitle|soustitre)$/.test(styleVal)) html += `<h2>${pHtml}</h2>`;
-          else if (/^(heading3|titre3|heading4|titre4)$/.test(styleVal)) html += `<h3>${pHtml}</h3>`;
-          else if (hasNum) html += `<p style="padding-left:1.1rem;">• ${pHtml}</p>`;
-          else html += `<p>${pHtml}</p>`;
-        } else if (child.localName === 'tbl') {
-          html += `<div style="overflow-x:auto;margin:1rem 0;"><table class="crs-data-table">`;
-          for (const tr of this.childrenByLocal(child, 'tr')) {
-            html += `<tr>`;
-            for (const tc of this.childrenByLocal(tr, 'tc')) {
-              const txt = this.descendantsByLocal(tc, 't').map(t => t.textContent || '').join('');
-              html += `<td>${esc(txt)}</td>`;
-            }
-            html += `</tr>`;
-          }
-          html += `</table></div>`;
-        }
-      }
-      return html || '<p class="crs-muted">Aucun texte détecté dans ce document Word.</p>';
-    },
-
-    async parsePptx(blob) {
-      const zip = await ZipReader.open(blob);
-      const slideFiles = zip.list
-        .map(e => ({ name: e.name, m: e.name.match(/^ppt\/slides\/slide(\d+)\.xml$/i) }))
-        .filter(x => x.m)
-        .sort((a, b) => Number(a.m[1]) - Number(b.m[1]));
-
-      if (slideFiles.length === 0) throw new Error('Aucune diapositive trouvée dans ce .pptx.');
-
-      const slides = [];
-      for (const sf of slideFiles) {
-        const num = Number(sf.m[1]);
-        const xmlStr = await zip.readText(sf.name);
-        const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
-
-        let title = '';
-        const bullets = [];
-        const tables = [];
-
-        for (const sp of this.descendantsByLocal(doc, 'sp')) {
-          const ph = this.descendantsByLocal(sp, 'ph')[0];
-          const phType = (this.getAttr(ph, 'type') || '').toLowerCase();
-          const lines = this.descendantsByLocal(sp, 'p')
-            .map(p => this.descendantsByLocal(p, 't').map(t => t.textContent || '').join('').trim())
-            .filter(Boolean);
-          if (lines.length === 0) continue;
-
-          if (!title && (phType === 'title' || phType === 'ctrtitle')) {
-            title = lines.join(' — ');
-          } else {
-            lines.forEach(l => bullets.push(l));
+      for (const child of Array.from(body.children || [])) {
+        const ln = child.localName;
+        if (ln === 'p' || ln === 'h') {
+          const txt = (child.textContent || '').trim();
+          if (!txt) continue;
+          const pStyle = Array.from(child.getElementsByTagName('*')).find(e => e.localName === 'pStyle');
+          const sv = pStyle ? (pStyle.getAttribute('w:val') || pStyle.getAttribute('val') || '') : '';
+          if (ln === 'h' || /heading\s*1|titre\s*1/i.test(sv)) html += `<h1>${esc(txt)}</h1>`;
+          else if (/heading\s*2|titre\s*2/i.test(sv)) html += `<h2>${esc(txt)}</h2>`;
+          else if (/heading|titre/i.test(sv)) html += `<h3>${esc(txt)}</h3>`;
+          else html += `<p>${esc(txt)}</p>`;
+        } else if (ln === 'tbl' || ln === 'table') {
+          const trs = Array.from(child.children || []).filter(e => e.localName === 'tr' || e.localName === 'table-row');
+          if (trs.length) {
+            html += '<table>' + trs.map(tr => '<tr>' + Array.from(tr.children || []).filter(c => c.localName === 'tc' || c.localName === 'table-cell').map(tc => `<td>${esc((tc.textContent || '').trim())}</td>`).join('') + '</tr>').join('') + '</table>';
           }
         }
-
-        for (const tbl of this.descendantsByLocal(doc, 'tbl')) {
-          const rows = this.childrenByLocal(tbl, 'tr').map(tr =>
-            this.childrenByLocal(tr, 'tc').map(tc =>
-              this.descendantsByLocal(tc, 't').map(t => t.textContent || '').join(' ').trim()
-            )
-          );
-          if (rows.length > 0) tables.push(rows);
-        }
-
-        if (!title && bullets.length > 0) title = bullets.shift();
-
-        // Notes du présentateur si présentes
-        let notes = '';
-        const notePath = `ppt/notesSlides/notesSlide${num}.xml`;
-        if (zip.has(notePath)) {
-          const nXml = await zip.readText(notePath);
-          const nDoc = new DOMParser().parseFromString(nXml, 'application/xml');
-          notes = this.descendantsByLocal(nDoc, 'p')
-            .map(p => this.descendantsByLocal(p, 't').map(t => t.textContent || '').join('').trim())
-            .filter(t => t && t !== String(num))
-            .join('\n');
-        }
-
-        slides.push({ num, title: title || `Diapositive ${num}`, bullets, tables, notes });
       }
-      return slides;
-    },
-
-    async parseOdf(blob, isSlides) {
-      const zip = await ZipReader.open(blob);
-      const xmlStr = await zip.readText('content.xml');
-      if (!xmlStr) throw new Error('Contenu OpenDocument introuvable.');
-      const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
-
-      if (isSlides) {
-        const pages = this.descendantsByLocal(doc, 'page');
-        if (pages.length === 0) throw new Error('Aucune diapositive trouvée dans ce .odp.');
-        return pages.map((pg, i) => {
-          const lines = this.descendantsByLocal(pg, 'p').map(p => (p.textContent || '').trim()).filter(Boolean);
-          const title = lines.shift() || `Diapositive ${i + 1}`;
-          return { num: i + 1, title, bullets: lines, tables: [], notes: '' };
-        });
-      }
-
-      let html = '';
-      for (const el of Array.from(doc.getElementsByTagName('*'))) {
-        if (el.localName === 'h' && el.textContent.trim()) {
-          html += `<h2>${esc(el.textContent.trim())}</h2>`;
-        } else if (el.localName === 'p' && el.textContent.trim()) {
-          html += `<p>${esc(el.textContent.trim())}</p>`;
-        }
-      }
-      return html || '<p class="crs-muted">Document vide.</p>';
-    },
-
-    async parseXlsx(blob) {
-      const zip = await ZipReader.open(blob);
+      return { kind: 'html', html: html || '<p class="cr-mut">Document vide.</p>' };
+    }
+    if (cat === 'xlsx') {
+      const zip = await readZipEntries(blob, n => /^xl\/(sharedStrings\.xml|workbook\.xml|worksheets\/sheet\d+\.xml)$/i.test(n));
+      const ssEntry = zip.list.find(e => /sharedStrings\.xml$/i.test(e.name));
       const shared = [];
-      if (zip.has('xl/sharedStrings.xml')) {
-        const ssXml = await zip.readText('xl/sharedStrings.xml');
-        const ssDoc = new DOMParser().parseFromString(ssXml, 'application/xml');
-        for (const si of this.descendantsByLocal(ssDoc, 'si')) {
-          shared.push(this.descendantsByLocal(si, 't').map(t => t.textContent || '').join(''));
+      if (ssEntry) {
+        const ssDoc = new DOMParser().parseFromString(await zip.readText(ssEntry), 'application/xml');
+        for (const si of Array.from(ssDoc.getElementsByTagName('*')).filter(e => e.localName === 'si')) {
+          shared.push(Array.from(si.getElementsByTagName('*')).filter(e => e.localName === 't').map(t => t.textContent || '').join(''));
         }
       }
-
-      const sheetEntry = zip.list.find(e => /^xl\/worksheets\/sheet\d+\.xml$/i.test(e.name));
-      if (!sheetEntry) throw new Error('Feuille Excel introuvable dans ce fichier .xlsx.');
-      const shXml = await zip.readText(sheetEntry.name);
-      const shDoc = new DOMParser().parseFromString(shXml, 'application/xml');
-      const rows = [];
-      const rowNodes = this.descendantsByLocal(shDoc, 'row').slice(0, 250);
-
-      for (const r of rowNodes) {
-        const cells = [];
-        for (const c of this.childrenByLocal(r, 'c')) {
-          const t = c.getAttribute('t');
-          let val = '';
-          if (t === 's') {
-            const v = this.childrenByLocal(c, 'v')[0];
-            val = v ? (shared[Number(v.textContent)] ?? '') : '';
-          } else if (t === 'inlineStr') {
-            val = this.descendantsByLocal(c, 't').map(n => n.textContent || '').join('');
-          } else {
-            const v = this.childrenByLocal(c, 'v')[0];
-            val = v ? (v.textContent || '') : '';
+      const wbEntry = zip.list.find(e => /workbook\.xml$/i.test(e.name));
+      const sheetNames = wbEntry
+        ? Array.from(new DOMParser().parseFromString(await zip.readText(wbEntry), 'application/xml').getElementsByTagName('*')).filter(e => e.localName === 'sheet').map(e => e.getAttribute('name') || 'Feuille')
+        : [];
+      const sheetEntries = zip.list.filter(e => /worksheets\/sheet\d+\.xml$/i.test(e.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      const sheets = [];
+      for (let i = 0; i < sheetEntries.length; i++) {
+        const sDoc = new DOMParser().parseFromString(await zip.readText(sheetEntries[i]), 'application/xml');
+        const rows = Array.from(sDoc.getElementsByTagName('*')).filter(e => e.localName === 'row').slice(0, 200).map(row => {
+          const out = [];
+          for (const c of Array.from(row.getElementsByTagName('*')).filter(e => e.localName === 'c')) {
+            const idx = colToIndex(c.getAttribute('r'));
+            const t = c.getAttribute('t');
+            const vEl = Array.from(c.getElementsByTagName('*')).find(e => e.localName === 'v');
+            const tEl = Array.from(c.getElementsByTagName('*')).find(e => e.localName === 't');
+            out[idx] = t === 's' && vEl ? (shared[Number(vEl.textContent)] ?? '') : (t === 'inlineStr' && tEl ? tEl.textContent : (vEl?.textContent ?? ''));
           }
-          cells.push(val);
-        }
-        if (cells.some(x => x !== '')) rows.push(cells);
+          return out;
+        });
+        sheets.push({ name: sheetNames[i] || `Feuille ${i + 1}`, rows });
       }
-      return rows;
-    },
-
-    parseCsv(text) {
-      const firstLine = (text.split(/\r?\n/)[0] || '');
-      const sep = (firstLine.split(';').length > firstLine.split(',').length) ? ';' : ',';
-      const rows = [];
-      let row = [], cell = '', inQuotes = false;
-
-      for (let i = 0; i < text.length; i++) {
-        const ch = text[i];
-        const next = text[i + 1];
-        if (inQuotes) {
-          if (ch === '"' && next === '"') { cell += '"'; i++; }
-          else if (ch === '"') inQuotes = false;
-          else cell += ch;
-        } else {
-          if (ch === '"') inQuotes = true;
-          else if (ch === sep) { row.push(cell.trim()); cell = ''; }
-          else if (ch === '\n' || (ch === '\r' && next === '\n')) {
-            if (ch === '\r') i++;
-            row.push(cell.trim());
-            if (row.some(Boolean)) rows.push(row);
-            row = []; cell = '';
-            if (rows.length >= 300) break;
-          } else cell += ch;
-        }
-      }
-      if (cell.length > 0 || row.length > 0) {
-        row.push(cell.trim());
-        if (row.some(Boolean)) rows.push(row);
-      }
-      return rows;
-    },
-
-    renderMarkdown(md) {
-      const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
-      let html = '';
-      let inCode = false;
-      let inList = false;
-
-      const inlineFmt = (s) => esc(s)
-        .replace(/`([^`]+)`/g, '<code>$1</code>')
-        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-        .replace(/\*([^*]+)\*/g, '<em>$1</em>');
-
-      for (const line of lines) {
-        if (line.trim().startsWith('```')) {
-          if (inList) { html += '</ul>'; inList = false; }
-          html += inCode ? '</code></pre>' : '<pre><code>';
-          inCode = !inCode;
-          continue;
-        }
-        if (inCode) { html += esc(line) + '\n'; continue; }
-        if (!line.trim()) {
-          if (inList) { html += '</ul>'; inList = false; }
-          continue;
-        }
-        const hm = line.match(/^(#{1,3})\s+(.*)$/);
-        if (hm) {
-          if (inList) { html += '</ul>'; inList = false; }
-          const lvl = hm[1].length;
-          html += `<h${lvl}>${inlineFmt(hm[2])}</h${lvl}>`;
-          continue;
-        }
-        if (line.trim().startsWith('> ')) {
-          if (inList) { html += '</ul>'; inList = false; }
-          html += `<blockquote>${inlineFmt(line.trim().slice(2))}</blockquote>`;
-          continue;
-        }
-        const lm = line.match(/^\s*[-*•]\s+(.*)$/);
-        if (lm) {
-          if (!inList) { html += '<ul>'; inList = true; }
-          html += `<li>${inlineFmt(lm[1])}</li>`;
-          continue;
-        }
-        if (inList) { html += '</ul>'; inList = false; }
-        html += `<p>${inlineFmt(line)}</p>`;
-      }
-      if (inList) html += '</ul>';
-      if (inCode) html += '</code></pre>';
-      return html || '<p class="crs-muted">Fiche vide.</p>';
+      return { kind: 'xlsx', sheets };
     }
-  };
+    if (cat === 'zip') {
+      const zip = await readZipEntries(blob);
+      return { kind: 'zip', entries: zip.list.map(e => ({ name: e.name, size: e.uncompSize })) };
+    }
+    return { kind: 'other' };
+  }
 
-  // --- ACTIONS MÉTIER ---
-  async function importFiles(fileList) {
+  // --- ACTIONS ---
+  function visibleSubjects() {
+    return State.subjects.filter(s => {
+      if (UIState.filterYear !== 'ALL' && s.year !== UIState.filterYear) return false;
+      if (UIState.filterSemester !== 'ALL' && s.semester !== UIState.filterSemester) return false;
+      return true;
+    });
+  }
+
+  function filteredFiles() {
+    const allowedSubIds = new Set(visibleSubjects().map(s => s.id));
+    const q = UIState.search.trim().toLowerCase();
+    return State.files.filter(f => {
+      if (UIState.selectedSubjectId !== 'ALL') {
+        if (UIState.selectedSubjectId === 'UNSORTED') { if (f.subjectId) return false; }
+        else if (f.subjectId !== UIState.selectedSubjectId) return false;
+      } else if (UIState.filterYear !== 'ALL' || UIState.filterSemester !== 'ALL') {
+        if (!f.subjectId || !allowedSubIds.has(f.subjectId)) return false;
+      }
+      if (UIState.selectedChapterId !== 'ALL' && f.chapterId !== UIState.selectedChapterId) return false;
+      if (UIState.onlyStarred && !f.starred) return false;
+      if (!q) return true;
+      return `${f.name} ${(f.tags || []).join(' ')} ${f.notes || ''}`.toLowerCase().includes(q);
+    }).sort((a, b) => String(b.addedAt || '').localeCompare(String(a.addedAt || '')));
+  }
+
+  async function importFileList(fileList) {
     const arr = Array.from(fileList || []);
-    if (arr.length === 0) return;
-
-    const targetSubjectId = UIState.activeSubjectId || null;
-    const targetChapterId = UIState.activeChapterId || null;
-    let addedCount = 0;
-
+    if (!arr.length) return;
+    const subId = (UIState.selectedSubjectId !== 'ALL' && UIState.selectedSubjectId !== 'UNSORTED') ? UIState.selectedSubjectId : null;
+    const chId = UIState.selectedChapterId !== 'ALL' ? UIState.selectedChapterId : null;
     for (const file of arr) {
+      const ext = (file.name.includes('.') ? file.name.split('.').pop() : '').toLowerCase();
       const id = uid('f');
-      const ext = getExt(file.name);
-      const category = detectCategory(ext, file.type);
       await Storage.putBlob(id, file);
       State.files.unshift({
-        id,
-        subjectId: targetSubjectId,
-        chapterId: targetChapterId,
-        name: file.name,
-        ext,
-        mime: file.type || 'application/octet-stream',
-        size: file.size || 0,
-        category,
-        tags: [],
-        notes: '',
-        starred: false,
-        addedAt: new Date().toISOString(),
-        lastOpenedAt: null
+        id, subjectId: subId, chapterId: chId, name: file.name, ext,
+        mime: file.type || 'application/octet-stream', size: file.size,
+        category: detectCategory(ext, file.type), tags: [], notes: '',
+        starred: false, addedAt: new Date().toISOString(), lastOpenedAt: null
       });
-      addedCount++;
     }
-
     await Storage.saveMeta();
-    Host.options.onUpdate?.(CoursesModule.getSummary());
-    showToast(`${addedCount} fichier${addedCount > 1 ? 's' : ''} ajouté${addedCount > 1 ? 's' : ''} en local.`);
-  }
-
-  async function createTextNote(title, content, subjectId, chapterId) {
-    const safeTitle = (title || 'Nouvelle fiche').trim();
-    const fileName = /\.(md|txt)$/i.test(safeTitle) ? safeTitle : `${safeTitle}.md`;
-    const blob = new Blob([content || ''], { type: 'text/markdown;charset=utf-8' });
-    const id = uid('f');
-    await Storage.putBlob(id, blob);
-    State.files.unshift({
-      id,
-      subjectId: subjectId || null,
-      chapterId: chapterId || null,
-      name: fileName,
-      ext: getExt(fileName) || 'md',
-      mime: 'text/markdown',
-      size: blob.size,
-      category: 'text',
-      tags: ['fiche'],
-      notes: '',
-      starred: false,
-      addedAt: new Date().toISOString(),
-      lastOpenedAt: new Date().toISOString()
-    });
-    await Storage.saveMeta();
-    Host.options.onUpdate?.(CoursesModule.getSummary());
-    showToast(`Fiche « ${fileName} » créée.`);
-    openFileViewer(id);
-  }
-
-  async function openFileViewer(fileId) {
-    const meta = State.files.find(f => f.id === fileId);
-    if (!meta) return;
-
-    revokeActiveUrl();
-    meta.lastOpenedAt = new Date().toISOString();
-    Storage.saveMeta();
-
-    UIState.viewerFileId = fileId;
-    UIState.viewerLoading = true;
-    UIState.viewerError = null;
-    UIState.viewerContent = null;
-    UIState.viewerSlideIdx = 0;
-    UIState.viewerImgZoom = 100;
-    UIState.viewerEditingText = false;
-    render();
-
-    try {
-      const blob = await Storage.getBlob(fileId);
-      if (!blob) throw new Error('Fichier introuvable dans le stockage local de ce navigateur.');
-
-      const ext = (meta.ext || '').toLowerCase();
-      const cat = meta.category;
-
-      if (cat === 'pdf') {
-        const pdfBlob = blob.type === 'application/pdf' ? blob : new Blob([blob], { type: 'application/pdf' });
-        UIState.activeObjectUrl = URL.createObjectURL(pdfBlob);
-        UIState.viewerContent = { kind: 'pdf', url: UIState.activeObjectUrl };
-      } else if (cat === 'image') {
-        UIState.activeObjectUrl = URL.createObjectURL(blob);
-        UIState.viewerContent = { kind: 'image', url: UIState.activeObjectUrl };
-      } else if (cat === 'media') {
-        UIState.activeObjectUrl = URL.createObjectURL(blob);
-        const isVideo = ['mp4', 'webm', 'mov', 'mkv'].includes(ext) || (meta.mime || '').startsWith('video/');
-        UIState.viewerContent = { kind: isVideo ? 'video' : 'audio', url: UIState.activeObjectUrl };
-      } else if (ext === 'docx') {
-        const html = await DocParsers.parseDocx(blob);
-        UIState.viewerContent = { kind: 'html', html, formatLabel: 'Document Word (.docx)' };
-      } else if (ext === 'pptx') {
-        const slides = await DocParsers.parsePptx(blob);
-        UIState.viewerContent = { kind: 'slides', slides };
-      } else if (ext === 'odt') {
-        const html = await DocParsers.parseOdf(blob, false);
-        UIState.viewerContent = { kind: 'html', html, formatLabel: 'Document OpenDocument (.odt)' };
-      } else if (ext === 'odp') {
-        const slides = await DocParsers.parseOdf(blob, true);
-        UIState.viewerContent = { kind: 'slides', slides };
-      } else if (ext === 'xlsx') {
-        const rows = await DocParsers.parseXlsx(blob);
-        UIState.viewerContent = { kind: 'table', rows };
-      } else if (ext === 'csv' || ext === 'tsv') {
-        const text = await blob.text();
-        UIState.viewerContent = { kind: 'table', rows: DocParsers.parseCsv(text) };
-      } else if (ext === 'md' || ext === 'markdown') {
-        const text = await blob.text();
-        UIState.viewerTextDraft = text;
-        UIState.viewerContent = { kind: 'markdown', text, html: DocParsers.renderMarkdown(text) };
-      } else if (cat === 'text') {
-        const text = await blob.text();
-        UIState.viewerTextDraft = text;
-        UIState.viewerContent = { kind: 'text', text };
-      } else if (ext === 'zip') {
-        const zip = await ZipReader.open(blob);
-        UIState.viewerContent = { kind: 'zip', entries: zip.list };
-      } else {
-        UIState.viewerContent = { kind: 'download-only' };
-      }
-    } catch (err) {
-      UIState.viewerError = err.message || 'Impossible de prévisualiser ce fichier directement.';
-      UIState.viewerContent = { kind: 'download-only' };
-    }
-
-    UIState.viewerLoading = false;
+    notify(`${arr.length} fichier${arr.length > 1 ? 's' : ''} ajouté${arr.length > 1 ? 's' : ''}.`, 'ok');
     render();
   }
 
-  async function downloadFile(fileId) {
-    const meta = State.files.find(f => f.id === fileId);
-    if (!meta) return;
+  async function openFile(fileId) {
+    UIState.selectedFileId = fileId;
+    UIState.editMode = false;
+    UIState.slideIdx = 0;
+    UIState.xlsxSheetIdx = 0;
+    UIState.imgZoom = 100;
+    const f = State.files.find(x => x.id === fileId);
+    if (!f) { render(); return; }
+    f.lastOpenedAt = new Date().toISOString();
     const blob = await Storage.getBlob(fileId);
-    if (!blob) { showToast('Fichier introuvable en local.'); return; }
+    if (blob) {
+      try {
+        Host.previewCache = { fileId, size: f.size, data: await buildPreviewData(f, blob) };
+      } catch (err) {
+        Host.previewCache = { fileId, size: f.size, data: { kind: 'error', msg: err.message } };
+      }
+    } else {
+      Host.previewCache = { fileId, size: f.size, data: { kind: 'error', msg: 'Fichier binaire absent de ce navigateur (synchronise ou réimporte le fichier).' } };
+    }
+    await Storage.saveMeta();
+    render();
+  }
+
+  async function downloadFile(file) {
+    const blob = await Storage.getBlob(file.id);
+    if (!blob) { notify('Contenu introuvable en local.', 'error'); return; }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url;
-    a.download = meta.name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    a.href = url; a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  async function deleteFile(fileId) {
-    const meta = State.files.find(f => f.id === fileId);
-    if (!meta) return;
-    if (!confirm(`Supprimer définitivement « ${meta.name} » ?`)) return;
-    if (UIState.viewerFileId === fileId) closeViewer();
-    State.files = State.files.filter(f => f.id !== fileId);
-    await Storage.deleteBlob(fileId);
+  async function loadDemo() {
+    const s1 = { id: uid('sub'), name: 'Microéconomie', color: '#38bdf8', year: State.currentYear, semester: State.semesters[0] };
+    const s2 = { id: uid('sub'), name: 'Statistiques', color: '#34d399', year: State.currentYear, semester: State.semesters[1] || State.semesters[0] };
+    const c1 = { id: uid('ch'), subjectId: s1.id, name: 'Chapitre 1 — Équilibre' };
+    State.subjects.push(s1, s2);
+    State.chapters.push(c1);
+
+    const mdId = uid('f');
+    const mdBlob = new Blob([`# Équilibre du marché\n\nLe prix d'équilibre égalise **l'offre** et **la demande**.\n\n> **Astuce examen** : vérifier les déplacements de courbe vs le long de la courbe.\n\n- Élasticité-prix : sensibilité de la demande\n- Surplus total = surplus conso + surplus prod`], { type: 'text/markdown' });
+    await Storage.putBlob(mdId, mdBlob);
+    State.files.unshift({ id: mdId, subjectId: s1.id, chapterId: c1.id, name: 'Fiche_Equilibre.md', ext: 'md', mime: 'text/markdown', size: mdBlob.size, category: 'text', tags: ['démo', 'cours'], notes: 'Revoir les graphiques pour le TD.', starred: true, addedAt: new Date().toISOString(), lastOpenedAt: null });
+
+    const csvId = uid('f');
+    const csvBlob = new Blob([`Observation;X;Y\n1;10;24\n2;15;31\n3;20;42\n4;25;50`], { type: 'text/csv' });
+    await Storage.putBlob(csvId, csvBlob);
+    State.files.unshift({ id: csvId, subjectId: s2.id, chapterId: null, name: 'Donnees_TD1.csv', ext: 'csv', mime: 'text/csv', size: csvBlob.size, category: 'csv', tags: ['TD'], notes: '', starred: false, addedAt: new Date().toISOString(), lastOpenedAt: null });
+
     await Storage.saveMeta();
-    Host.options.onUpdate?.(CoursesModule.getSummary());
-    showToast('Fichier supprimé.');
-  }
-
-  function closeViewer() {
-    revokeActiveUrl();
-    UIState.viewerFileId = null;
-    UIState.viewerContent = null;
-    UIState.viewerError = null;
-    UIState.viewerEditingText = false;
+    notify('Données de démo chargées !', 'ok');
     render();
   }
 
-  async function loadDemoCourses() {
-    const sub1 = { id: uid('sub'), name: 'Économie Générale', code: 'UE1', color: '#38bdf8', createdAt: new Date().toISOString() };
-    const sub2 = { id: uid('sub'), name: 'Droit Constitutionnel', code: 'UE2', color: '#a78bfa', createdAt: new Date().toISOString() };
-    const ch1 = { id: uid('ch'), subjectId: sub1.id, name: 'Chapitre 1 — Marché & Prix', createdAt: new Date().toISOString() };
-    const ch2 = { id: uid('ch'), subjectId: sub2.id, name: 'Chapitre 1 — La Ve République', createdAt: new Date().toISOString() };
-    State.subjects.push(sub1, sub2);
-    State.chapters.push(ch1, ch2);
-
-    const demoMd = `# Chapitre 1 — Offre, Demande et Équilibre\n\n## 1. Loi de la demande\nLorsque le prix d'un bien augmente, la quantité demandée diminue (*ceteris paribus*).\n\n- **Effet de substitution** : le consommateur se tourne vers un bien proche moins cher.\n- **Effet de revenu** : le pouvoir d'achat réel baisse.\n\n## 2. Élasticité-prix\n> Formule clé : \`e = (ΔQ / Q) / (ΔP / P)\`\n\n- Si \`|e| > 1\` : demande **élastique**.\n- Si \`|e| < 1\` : demande **inélastique** (biens de première nécessité).`;
-    const demoCsv = `Indicateur;2024;2025;2026\nPIB France (Mds €);2820;2875;2930\nInflation (%);2.3;1.8;1.7\nTaux de chômage (%);7.4;7.3;7.1`;
-    const demoTxt = `FICHE MÉMO — CONSTITUTION DE 1958\n\nArticle 5 : Le Président veille au respect de la Constitution.\nArticle 11 : Référendum législatif.\nArticle 16 : Pouvoirs exceptionnels en cas de crise grave.\nArticle 49 al. 3 : Engagement de la responsabilité du gouvernement sur un texte.`;
-
-    const demos = [
-      { name: 'Cours_Chap1_Equilibre_Marche.md', content: demoMd, mime: 'text/markdown', sub: sub1.id, ch: ch1.id, tags: ['CM', 'partiel'], notes: 'Bien revoir les formules d’élasticité avant le TD.' },
-      { name: 'Donnees_Macro_France.csv', content: demoCsv, mime: 'text/csv', sub: sub1.id, ch: ch1.id, tags: ['TD', 'stats'], notes: 'Tableau utilisé pour l’exercice 2.' },
-      { name: 'Articles_Cles_Ve_Republique.txt', content: demoTxt, mime: 'text/plain', sub: sub2.id, ch: ch2.id, tags: ['révision', 'constitution'], notes: 'Articles à connaître par cœur.' }
-    ];
-
-    for (const d of demos) {
-      const id = uid('f');
-      const blob = new Blob([d.content], { type: d.mime });
-      await Storage.putBlob(id, blob);
-      const ext = getExt(d.name);
-      State.files.unshift({
-        id, subjectId: d.sub, chapterId: d.ch, name: d.name, ext, mime: d.mime,
-        size: blob.size, category: detectCategory(ext, d.mime),
-        tags: d.tags, notes: d.notes, starred: d.ext === 'md',
-        addedAt: new Date().toISOString(), lastOpenedAt: null
-      });
-    }
-
-    await Storage.saveMeta();
-    Host.options.onUpdate?.(CoursesModule.getSummary());
-    showToast('Cours de démonstration ajoutés !');
-  }
-
-  function getVisibleFiles() {
-    let list = [...State.files];
-    if (UIState.filterMode === 'starred') list = list.filter(f => f.starred);
-    else if (UIState.filterMode === 'recent') list = list.filter(f => f.lastOpenedAt).sort((a, b) => (b.lastOpenedAt || '').localeCompare(a.lastOpenedAt || ''));
-    else if (UIState.filterMode === 'unclassified') list = list.filter(f => !f.subjectId);
-    else if (UIState.filterMode === 'subject' && UIState.activeSubjectId) list = list.filter(f => f.subjectId === UIState.activeSubjectId);
-    else if (UIState.filterMode === 'chapter' && UIState.activeChapterId) list = list.filter(f => f.chapterId === UIState.activeChapterId);
-
-    if (UIState.categoryFilter !== 'all') {
-      list = list.filter(f => f.category === UIState.categoryFilter);
-    }
-
-    const q = normalizeStr(UIState.search.trim());
-    if (q) {
-      list = list.filter(f => {
-        const sub = State.subjects.find(s => s.id === f.subjectId);
-        const ch = State.chapters.find(c => c.id === f.chapterId);
-        const hay = `${f.name} ${f.ext} ${(f.tags || []).join(' ')} ${f.notes || ''} ${sub?.name || ''} ${ch?.name || ''}`;
-        return normalizeStr(hay).includes(q);
-      });
-    }
-
-    if (UIState.sortBy === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-    else if (UIState.sortBy === 'size') list.sort((a, b) => (b.size || 0) - (a.size || 0));
-    else if (UIState.filterMode !== 'recent') list.sort((a, b) => (b.addedAt || '').localeCompare(a.addedAt || ''));
-
-    return list;
-  }
-
-  // --- RENDU DE LA VISIONNEUSE ---
-  function renderViewer() {
-    if (!UIState.viewerFileId) return '';
-    const meta = State.files.find(f => f.id === UIState.viewerFileId);
-    if (!meta) return '';
-
-    const cat = CATEGORY_META[meta.category] || CATEGORY_META.other;
-    const sub = State.subjects.find(s => s.id === meta.subjectId);
-    const ch = State.chapters.find(c => c.id === meta.chapterId);
-    const c = UIState.viewerContent;
+  // --- RENDU ---
+  function renderViewer(file) {
+    const sub = State.subjects.find(s => s.id === file.subjectId);
+    const ch = State.chapters.find(c => c.id === file.chapterId);
+    const pv = (Host.previewCache.fileId === file.id ? Host.previewCache.data : null) || { kind: 'other' };
 
     let stageHtml = '';
-    if (UIState.viewerLoading) {
-      stageHtml = `<div style="margin:auto;text-align:center;padding:2rem;"><div style="font-weight:700;">Chargement du document…</div><div class="crs-muted">Lecture depuis le stockage local IndexedDB</div></div>`;
-    } else if (c && c.kind === 'pdf') {
-      stageHtml = `<iframe class="crs-pdf-frame" src="${esc(c.url)}" title="${esc(meta.name)}"></iframe>`;
-    } else if (c && c.kind === 'image') {
+    if (pv.kind === 'error') {
+      stageHtml = `<div style="padding:2.5rem;text-align:center;" class="cr-mut">⚠ ${esc(pv.msg)}</div>`;
+    } else if (pv.kind === 'pdf') {
+      stageHtml = `<iframe class="cr-iframe" src="${pv.url}" title="${esc(file.name)}"></iframe>`;
+    } else if (pv.kind === 'image') {
       stageHtml = `
-        <div style="padding:0.55rem 1rem;border-bottom:1px solid var(--crs-border);display:flex;justify-content:center;gap:0.5rem;background:rgba(15,23,42,0.85);">
-          <button type="button" class="crs-btn crs-btn-sm" id="crs-zoom-out">−</button>
-          <button type="button" class="crs-btn crs-btn-sm" id="crs-zoom-reset">${UIState.viewerImgZoom}%</button>
-          <button type="button" class="crs-btn crs-btn-sm" id="crs-zoom-in">+</button>
-        </div>
-        <div style="flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;padding:1.5rem;">
-          <img src="${esc(c.url)}" alt="${esc(meta.name)}" style="max-width:${UIState.viewerImgZoom === 100 ? '100%' : 'none'};width:${UIState.viewerImgZoom === 100 ? 'auto' : UIState.viewerImgZoom + '%'};border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,0.45);">
-        </div>
-      `;
-    } else if (c && c.kind === 'video') {
-      stageHtml = `<div style="margin:auto;width:100%;max-width:900px;padding:1.5rem;"><video controls src="${esc(c.url)}" style="width:100%;max-height:70vh;border-radius:12px;background:#000;"></video></div>`;
-    } else if (c && c.kind === 'audio') {
-      stageHtml = `
-        <div style="margin:auto;width:100%;max-width:560px;padding:2rem;text-align:center;">
-          <div style="font-size:2.4rem;margin-bottom:0.75rem;">🎧</div>
-          <div style="font-weight:700;font-size:1.05rem;margin-bottom:1rem;">${esc(meta.name)}</div>
-          <audio controls src="${esc(c.url)}" style="width:100%;"></audio>
-        </div>
-      `;
-    } else if (c && c.kind === 'html') {
-      stageHtml = `
-        <div style="padding:0.45rem 1rem;border-bottom:1px solid var(--crs-border);background:rgba(15,23,42,0.75);font-size:0.78rem;color:var(--crs-muted);text-align:center;">
-          Aperçu natif • ${esc(c.formatLabel || 'Document')}
-        </div>
-        <div class="crs-doc-paper">${c.html}</div>
-      `;
-    } else if (c && c.kind === 'slides') {
-      const slides = c.slides || [];
-      const idx = Math.max(0, Math.min(slides.length - 1, UIState.viewerSlideIdx));
-      const sl = slides[idx];
-      stageHtml = `
-        <div class="crs-slide-wrap">
-          <div class="crs-slide-nav">
-            <button type="button" class="crs-btn crs-btn-sm" id="crs-sl-prev" ${idx <= 0 ? 'disabled' : ''}>← Précédente</button>
-            <span style="font-weight:700;font-size:0.86rem;">Diapositive ${idx + 1} / ${slides.length}</span>
-            <button type="button" class="crs-btn crs-btn-sm" id="crs-sl-next" ${idx >= slides.length - 1 ? 'disabled' : ''}>Suivante →</button>
+        <div class="cr-btw" style="padding:0.5rem 0.85rem;border-bottom:1px solid var(--cr-bd);">
+          <span class="cr-mut">Zoom : ${UIState.imgZoom} %</span>
+          <div class="cr-row">
+            <button type="button" class="cr-btn cr-btn-sm" id="cr-z-out">−</button>
+            <button type="button" class="cr-btn cr-btn-sm" id="cr-z-rst">100%</button>
+            <button type="button" class="cr-btn cr-btn-sm" id="cr-z-in">+</button>
           </div>
-          ${sl ? `
-            <div class="crs-slide-stage">
-              <div class="crs-slide-num">Diapositive ${sl.num}</div>
-              <h2 class="crs-slide-title">${esc(sl.title)}</h2>
-              ${sl.bullets.length > 0 ? `<ul class="crs-slide-bullets">${sl.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
-              ${sl.tables.map(rows => `
-                <div style="overflow-x:auto;margin-top:1rem;"><table class="crs-data-table">${rows.map(r => `<tr>${r.map(cell => `<td>${esc(cell)}</td>`).join('')}</tr>`).join('')}</table></div>
-              `).join('')}
-              ${sl.bullets.length === 0 && sl.tables.length === 0 ? `<p class="crs-muted">Diapositive visuelle ou sans texte extrait (télécharge le fichier pour voir la mise en page complète).</p>` : ''}
-              ${sl.notes ? `<div class="crs-slide-notes"><strong>Notes du présentateur :</strong><br>${esc(sl.notes).replace(/\n/g, '<br>')}</div>` : ''}
+        </div>
+        <div style="overflow:auto;padding:1rem;text-align:center;flex:1;">
+          <img src="${pv.url}" alt="${esc(file.name)}" style="max-width:${UIState.imgZoom === 100 ? '100%' : 'none'};width:${UIState.imgZoom}%;border-radius:8px;">
+        </div>`;
+    } else if (pv.kind === 'audio') {
+      stageHtml = `<div style="padding:3rem 1.5rem;text-align:center;"><div style="font-size:2.4rem;margin-bottom:0.8rem;">🎧</div><audio controls src="${pv.url}" style="width:min(480px,100%);"></audio></div>`;
+    } else if (pv.kind === 'video') {
+      stageHtml = `<video controls src="${pv.url}" style="width:100%;max-height:66vh;background:#000;"></video>`;
+    } else if (pv.kind === 'text') {
+      if (UIState.editMode) {
+        stageHtml = `
+          <div class="cr-btw" style="padding:0.55rem 0.85rem;border-bottom:1px solid var(--cr-bd);">
+            <strong style="font-size:0.84rem;">Édition directe</strong>
+            <div class="cr-row">
+              <button type="button" class="cr-btn cr-btn-sm" id="cr-ed-cancel">Annuler</button>
+              <button type="button" class="cr-btn cr-btn-ok cr-btn-sm" id="cr-ed-save">💾 Enregistrer</button>
             </div>
-          ` : ''}
-          <div class="crs-slide-thumbs">
-            ${slides.map((_, i) => `<button type="button" class="crs-thumb ${i === idx ? 'active' : ''}" data-sl-idx="${i}">${i + 1}</button>`).join('')}
+          </div>
+          <textarea class="cr-ta" id="cr-ed-ta" style="flex:1;min-height:460px;border:none;border-radius:0;font-family:ui-monospace,monospace;">${esc(UIState.editDraft)}</textarea>`;
+      } else {
+        stageHtml = file.ext === 'md' || file.ext === 'markdown'
+          ? `<div class="cr-doc">${renderMarkdown(pv.text)}</div>`
+          : `<pre class="cr-doc" style="margin:0;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:0.84rem;">${esc(pv.text)}</pre>`;
+      }
+    } else if (pv.kind === 'csv') {
+      const rows = pv.rows || [];
+      stageHtml = `<div class="cr-doc" style="padding:0.6rem;">${rows.length ? `<table class="cr-table"><thead><tr>${rows[0].map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.slice(1).map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="cr-mut">CSV vide.</p>'}</div>`;
+    } else if (pv.kind === 'html') {
+      stageHtml = `<div class="cr-doc">${pv.html}</div>`;
+    } else if (pv.kind === 'slides') {
+      const deck = pv.deck || [];
+      const i = Math.max(0, Math.min(deck.length - 1, UIState.slideIdx));
+      const cur = deck[i];
+      stageHtml = deck.length ? `
+        <div class="cr-btw" style="padding:0.6rem 1rem;border-bottom:1px solid var(--cr-bd);">
+          <strong>Diapositive ${i + 1} / ${deck.length}</strong>
+          <div class="cr-row">
+            <button type="button" class="cr-btn cr-btn-sm" id="cr-sl-prev" ${i <= 0 ? 'disabled' : ''}>←</button>
+            <button type="button" class="cr-btn cr-btn-sm" id="cr-sl-next" ${i >= deck.length - 1 ? 'disabled' : ''}>→</button>
           </div>
         </div>
-      `;
-    } else if (c && c.kind === 'table') {
-      const rows = c.rows || [];
-      stageHtml = rows.length === 0
-        ? `<div style="margin:auto;padding:2rem;" class="crs-muted">Tableau vide.</div>`
-        : `<div class="crs-table-wrap"><table class="crs-data-table">
-            <thead><tr>${rows[0].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
-            <tbody>${rows.slice(1).map(r => `<tr>${r.map(cell => `<td>${esc(cell)}</td>`).join('')}</tr>`).join('')}</tbody>
-          </table></div>`;
-    } else if (c && (c.kind === 'markdown' || c.kind === 'text')) {
+        <div class="cr-slide">${esc(cur.text)}</div>
+        ${cur.note ? `<div style="margin:0 1rem 0.7rem;padding:0.6rem 0.85rem;border-radius:10px;background:rgba(245,158,11,0.1);border:1px solid rgba(251,191,36,0.3);font-size:0.82rem;color:#fde68a;"><strong>Notes :</strong> ${esc(cur.note)}</div>` : ''}
+        <div class="cr-thumbs">${deck.map((_, idx) => `<button type="button" class="cr-thumb ${idx === i ? 'active' : ''}" data-sl="${idx}">${idx + 1}</button>`).join('')}</div>
+      ` : `<div style="padding:2rem;text-align:center;" class="cr-mut">Aucune diapositive lisible.</div>`;
+    } else if (pv.kind === 'xlsx') {
+      const sheets = pv.sheets || [];
+      const idx = Math.max(0, Math.min(sheets.length - 1, UIState.xlsxSheetIdx));
+      const sh = sheets[idx];
       stageHtml = `
-        <div style="padding:0.5rem 1rem;border-bottom:1px solid var(--crs-border);background:rgba(15,23,42,0.8);display:flex;justify-content:space-between;align-items:center;">
-          <span class="crs-muted">${c.kind === 'markdown' ? 'Fiche Markdown' : 'Fichier texte'}</span>
-          <div class="crs-row">
-            ${UIState.viewerEditingText
-              ? `<button type="button" class="crs-btn crs-btn-primary crs-btn-sm" id="crs-save-text">Enregistrer</button>
-                 <button type="button" class="crs-btn crs-btn-sm" id="crs-cancel-text">Annuler</button>`
-              : `<button type="button" class="crs-btn crs-btn-sm" id="crs-edit-text">✎ Modifier le contenu</button>`}
-          </div>
-        </div>
-        ${UIState.viewerEditingText
-          ? `<div style="padding:1rem;flex:1;display:flex;"><textarea class="crs-textarea" id="crs-text-editor" style="flex:1;min-height:100%;font-family:ui-monospace,monospace;">${esc(UIState.viewerTextDraft)}</textarea></div>`
-          : (c.kind === 'markdown'
-              ? `<div class="crs-doc-paper">${c.html}</div>`
-              : `<div class="crs-doc-paper"><pre style="margin:0;white-space:pre-wrap;border:none;background:transparent;padding:0;">${esc(c.text)}</pre></div>`)}
-      `;
-    } else if (c && c.kind === 'zip') {
-      stageHtml = `
-        <div class="crs-doc-paper">
-          <h2 style="margin-top:0;">Contenu de l'archive ZIP (${c.entries.length} éléments)</h2>
-          <table class="crs-data-table">
-            <thead><tr><th>Fichier</th><th>Taille</th></tr></thead>
-            <tbody>${c.entries.slice(0, 200).map(e => `<tr><td style="font-family:ui-monospace,monospace;">${esc(e.name)}</td><td>${fmtSize(e.uncompSize)}</td></tr>`).join('')}</tbody>
-          </table>
-        </div>
-      `;
+        <div class="cr-thumbs" style="border-top:none;border-bottom:1px solid var(--cr-bd);">${sheets.map((s, i) => `<button type="button" class="cr-thumb ${i === idx ? 'active' : ''}" data-sh="${i}">${esc(s.name)}</button>`).join('')}</div>
+        <div class="cr-doc" style="padding:0.6rem;">${sh?.rows?.length ? `<table class="cr-table"><tbody>${sh.rows.map(r => `<tr>${r.map(c => `<td>${esc(c ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="cr-mut">Feuille vide.</p>'}</div>`;
+    } else if (pv.kind === 'zip') {
+      stageHtml = `<div class="cr-doc"><h3 style="margin-top:0;">Contenu de l'archive (${pv.entries.length})</h3><table class="cr-table"><thead><tr><th>Fichier</th><th>Taille</th></tr></thead><tbody>${pv.entries.slice(0, 150).map(e => `<tr><td>${esc(e.name)}</td><td>${fmtSize(e.size)}</td></tr>`).join('')}</tbody></table></div>`;
     } else {
-      stageHtml = `
-        <div style="margin:auto;text-align:center;padding:2.5rem 1.5rem;max-width:460px;">
-          <div style="font-size:2.4rem;margin-bottom:0.7rem;">📦</div>
-          <div style="font-size:1.05rem;font-weight:700;margin-bottom:0.4rem;">${esc(meta.name)}</div>
-          <p class="crs-muted" style="margin:0 0 1rem;">
-            ${UIState.viewerError ? esc(UIState.viewerError) : `Le format <strong>.${esc(meta.ext || 'inconnu')}</strong> est bien stocké en local dans Centralstud, mais ne peut pas être affiché directement par le navigateur.`}
-          </p>
-          <button type="button" class="crs-btn crs-btn-primary" id="crs-stage-dl">⬇ Télécharger / Ouvrir sur l'appareil</button>
-        </div>
-      `;
+      stageHtml = `<div style="padding:3rem 1.5rem;text-align:center;"><div style="font-size:2.4rem;margin-bottom:0.6rem;">📦</div><div style="font-weight:700;margin-bottom:0.35rem;">Aperçu non disponible pour .${esc(file.ext || 'fichier')}</div><div class="cr-mut" style="margin-bottom:1rem;">Le fichier est sauvegardé en local. Télécharge-le pour l'ouvrir avec ton application habituelle.</div><button type="button" class="cr-btn cr-btn-pri" id="cr-dl-center">⬇ Télécharger</button></div>`;
     }
 
+    const subChapters = State.chapters.filter(c => c.subjectId === file.subjectId);
     return `
-      <div class="crs-viewer-bg" id="crs-viewer-bg">
-        <div class="crs-viewer" role="dialog" aria-modal="true">
-          <div class="crs-viewer-top">
-            <div class="crs-row" style="min-width:0;flex:1;">
-              <span class="crs-ext-badge" style="color:${cat.color};background:${cat.bg};border-color:${cat.color}44;">.${esc(meta.ext || cat.badge)}</span>
-              <div style="min-width:0;">
-                <div style="font-weight:700;font-size:0.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:460px;">${esc(meta.name)}</div>
-                <div class="crs-muted" style="font-size:0.74rem;">
-                  ${sub ? esc(sub.name) : 'Non classé'}${ch ? ` › ${esc(ch.name)}` : ''} • ${fmtSize(meta.size)}
-                </div>
-              </div>
-            </div>
-            <div class="crs-row">
-              <button type="button" class="crs-icon-btn ${meta.starred ? 'starred' : ''}" id="crs-v-star" title="Favori">${meta.starred ? '★' : '☆'}</button>
-              ${UIState.activeObjectUrl ? `<a href="${esc(UIState.activeObjectUrl)}" target="_blank" rel="noopener noreferrer" class="crs-btn crs-btn-sm">Ouvrir ↗</a>` : ''}
-              <button type="button" class="crs-btn crs-btn-sm" id="crs-v-dl">⬇ Télécharger</button>
-              <button type="button" class="crs-btn crs-btn-sm" id="crs-v-toggle-notes">${UIState.viewerShowNotes ? 'Masquer notes' : 'Notes'}</button>
-              <button type="button" class="crs-btn crs-btn-sm" id="crs-v-close">✕ Fermer</button>
-            </div>
-          </div>
-
-          <div class="crs-viewer-body ${UIState.viewerShowNotes ? '' : 'no-notes'}">
-            <div class="crs-stage">${stageHtml}</div>
-            ${UIState.viewerShowNotes ? `
-              <aside class="crs-notes-pane">
-                <div>
-                  <div style="font-weight:700;font-size:0.88rem;margin-bottom:0.5rem;">Mes notes sur ce cours</div>
-                  <textarea class="crs-textarea" id="crs-v-notes" style="min-height:175px;" placeholder="Points clés à retenir, questions pour le prof, pages importantes…">${esc(meta.notes || '')}</textarea>
-                </div>
-                <div>
-                  <label class="crs-label">Tags (séparés par des virgules)</label>
-                  <input type="text" class="crs-input" id="crs-v-tags" placeholder="CM, partiel, important…" value="${esc((meta.tags || []).join(', '))}">
-                </div>
-                <div>
-                  <label class="crs-label">Matière</label>
-                  <select class="crs-select" id="crs-v-sub">
-                    <option value="">— Non classé —</option>
-                    ${State.subjects.map(s => `<option value="${esc(s.id)}" ${s.id === meta.subjectId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
-                  </select>
-                </div>
-                <div>
-                  <label class="crs-label">Chapitre</label>
-                  <select class="crs-select" id="crs-v-ch">
-                    <option value="">— Aucun chapitre —</option>
-                    ${State.chapters.filter(x => x.subjectId === meta.subjectId).map(x => `<option value="${esc(x.id)}" ${x.id === meta.chapterId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}
-                  </select>
-                </div>
-                <div style="margin-top:auto;padding-top:0.75rem;border-top:1px solid var(--crs-border);" class="crs-between">
-                  <span class="crs-muted" style="font-size:0.74rem;">Ajouté le ${fmtDate(meta.addedAt)}</span>
-                  <button type="button" class="crs-btn crs-btn-danger crs-btn-sm" id="crs-v-del">Supprimer</button>
-                </div>
-              </aside>
-            ` : ''}
-          </div>
+      <div class="cr-btw" style="margin-bottom:0.8rem;">
+        <div class="cr-row">
+          <button type="button" class="cr-btn cr-btn-sm" id="cr-back">← Retour</button>
+          <span class="cr-ext">${esc(file.ext || 'doc')}</span>
+          <strong style="font-size:0.98rem;">${esc(file.name)}</strong>
+          ${sub ? `<span class="cr-badge cr-b-info" data-edit-sub="${esc(sub.id)}" title="Modifier l'année ou le semestre de cette matière">${esc(sub.year)} • ${esc(shortSem(sub.semester))}</span>` : ''}
+          ${ch ? `<span class="cr-badge">${esc(ch.name)}</span>` : ''}
+        </div>
+        <div class="cr-row">
+          ${pv.kind === 'text' && !UIState.editMode ? `<button type="button" class="cr-btn cr-btn-sm" id="cr-ed-start">✎ Modifier</button>` : ''}
+          ${pv.url ? `<a class="cr-btn cr-btn-sm" href="${pv.url}" target="_blank" rel="noopener noreferrer">Ouvrir ↗</a>` : ''}
+          <button type="button" class="cr-btn cr-btn-sm" id="cr-star">${file.starred ? '★ Favori' : '☆ Favori'}</button>
+          <button type="button" class="cr-btn cr-btn-pri cr-btn-sm" id="cr-dl">⬇</button>
+          <button type="button" class="cr-btn cr-btn-err cr-btn-sm" id="cr-del-file">Supprimer</button>
         </div>
       </div>
-    `;
+      <div class="cr-viewer-grid">
+        <div class="cr-stage">${stageHtml}</div>
+        <div class="cr-panel">
+          <strong style="font-size:0.86rem;">Classement & Notes</strong>
+          <div>
+            <label class="cr-lbl">Matière (Année / Semestre)</label>
+            <select class="cr-sel" id="cr-move-sub">
+              <option value="">Non classé</option>
+              ${State.subjects.map(s => `<option value="${esc(s.id)}" ${s.id === file.subjectId ? 'selected' : ''}>${esc(s.name)} (${esc(s.year)} • ${esc(shortSem(s.semester))})</option>`).join('')}
+            </select>
+          </div>
+          ${file.subjectId ? `
+            <div>
+              <label class="cr-lbl">Chapitre</label>
+              <select class="cr-sel" id="cr-move-ch">
+                <option value="">Racine matière</option>
+                ${subChapters.map(c => `<option value="${esc(c.id)}" ${c.id === file.chapterId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+              </select>
+            </div>
+          ` : ''}
+          <div>
+            <label class="cr-lbl">Tags (séparés par des virgules)</label>
+            <input type="text" class="cr-in" id="cr-tags" value="${esc((file.tags || []).join(', '))}" placeholder="cours, TD, important…">
+          </div>
+          <div>
+            <label class="cr-lbl">Notes personnelles</label>
+            <textarea class="cr-ta" id="cr-notes" style="min-height:150px;" placeholder="Points clés, questions à poser au prof…">${esc(file.notes || '')}</textarea>
+          </div>
+          <div class="cr-mut" style="font-size:0.74rem;">Taille : ${fmtSize(file.size)} • Ajouté le ${file.addedAt ? new Date(file.addedAt).toLocaleDateString('fr-FR') : '—'}</div>
+        </div>
+      </div>`;
   }
 
   function renderDialog() {
-    const dlg = UIState.dialog;
-    if (!dlg) return '';
+    const d = UIState.dialog;
+    if (!d) return '';
 
-    if (dlg.type === 'new-subject') {
+    if (d.type === 'new-subject' || d.type === 'edit-subject') {
+      const isEdit = d.type === 'edit-subject';
+      const curYear = d.year || State.currentYear;
+      const curSem = d.semester || State.currentSemester;
       return `
-        <div class="crs-viewer-bg" id="crs-dlg-bg">
-          <div class="crs-modal-sm">
-            <h3 style="margin:0 0 0.9rem;">Nouvelle matière</h3>
+        <div class="cr-modal-bg" id="cr-m-bg">
+          <div class="cr-modal">
+            <h3 style="margin:0 0 0.9rem;">${isEdit ? 'Modifier la matière' : 'Nouvelle matière'}</h3>
             <div style="margin-bottom:0.75rem;">
-              <label class="crs-label">Nom de la matière</label>
-              <input type="text" class="crs-input" id="crs-d-name" placeholder="Ex : Microéconomie, Anatomie, Droit civil…" autofocus>
+              <label class="cr-lbl">Nom de la matière</label>
+              <input type="text" class="cr-in" id="cr-sub-name" value="${esc(d.name || '')}" placeholder="Ex : Microéconomie, Droit civil…" autofocus>
             </div>
-            <div style="margin-bottom:0.75rem;">
-              <label class="crs-label">Code UE / Semestre (optionnel)</label>
-              <input type="text" class="crs-input" id="crs-d-code" placeholder="Ex : UE1 • S2">
-            </div>
-            <div style="margin-bottom:1rem;">
-              <label class="crs-label">Couleur</label>
-              <div class="crs-row">
-                ${SUBJECT_COLORS.map((col, i) => `
-                  <button type="button" data-pick-col="${col}" style="width:26px;height:26px;border-radius:50%;background:${col};border:2px solid ${(dlg.color || SUBJECT_COLORS[0]) === col ? '#fff' : 'transparent'};cursor:pointer;"></button>
-                `).join('')}
+            <div class="cr-g2" style="margin-bottom:0.75rem;">
+              <div>
+                <label class="cr-lbl">Année universitaire</label>
+                <select class="cr-sel" id="cr-sub-year">
+                  ${State.years.map(y => `<option value="${esc(y)}" ${y === curYear ? 'selected' : ''}>${esc(y)}</option>`).join('')}
+                  <option value="__new__">+ Nouvelle année…</option>
+                </select>
+                <input type="text" class="cr-in cr-hide" id="cr-sub-year-new" placeholder="Ex : 2027-2028 ou L2" style="margin-top:0.4rem;">
+              </div>
+              <div>
+                <label class="cr-lbl">Semestre / Période</label>
+                <select class="cr-sel" id="cr-sub-sem">
+                  ${State.semesters.map(s => `<option value="${esc(s)}" ${s === curSem ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+                  <option value="__new__">+ Nouveau semestre…</option>
+                </select>
+                <input type="text" class="cr-in cr-hide" id="cr-sub-sem-new" placeholder="Ex : Semestre 3 ou Annuel" style="margin-top:0.4rem;">
               </div>
             </div>
-            <div class="crs-row" style="justify-content:flex-end;">
-              <button type="button" class="crs-btn crs-btn-sm" id="crs-dlg-cancel">Annuler</button>
-              <button type="button" class="crs-btn crs-btn-primary crs-btn-sm" id="crs-dlg-submit">Créer la matière</button>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    if (dlg.type === 'new-chapter') {
-      return `
-        <div class="crs-viewer-bg" id="crs-dlg-bg">
-          <div class="crs-modal-sm">
-            <h3 style="margin:0 0 0.9rem;">Nouveau chapitre</h3>
-            <div style="margin-bottom:0.75rem;">
-              <label class="crs-label">Matière</label>
-              <select class="crs-select" id="crs-d-sub">
-                ${State.subjects.map(s => `<option value="${esc(s.id)}" ${s.id === dlg.subjectId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
-              </select>
-            </div>
             <div style="margin-bottom:1rem;">
-              <label class="crs-label">Nom du chapitre / dossier</label>
-              <input type="text" class="crs-input" id="crs-d-name" placeholder="Ex : Chapitre 2 — Les contrats, TD, Annales…" autofocus>
+              <label class="cr-lbl">Couleur</label>
+              <div class="cr-row">${COLORS.map(c => `<button type="button" data-col="${c}" style="width:24px;height:24px;border-radius:50%;background:${c};border:2px solid ${(d.color || COLORS[0]) === c ? '#fff' : 'transparent'};cursor:pointer;"></button>`).join('')}</div>
             </div>
-            <div class="crs-row" style="justify-content:flex-end;">
-              <button type="button" class="crs-btn crs-btn-sm" id="crs-dlg-cancel">Annuler</button>
-              <button type="button" class="crs-btn crs-btn-primary crs-btn-sm" id="crs-dlg-submit">Créer</button>
+            <div class="cr-btw">
+              ${isEdit ? `<button type="button" class="cr-btn cr-btn-err cr-btn-sm" id="cr-sub-del">Supprimer</button>` : '<span></span>'}
+              <div class="cr-row">
+                <button type="button" class="cr-btn cr-btn-sm" id="cr-m-cancel">Annuler</button>
+                <button type="button" class="cr-btn cr-btn-pri cr-btn-sm" id="cr-sub-save">${isEdit ? 'Enregistrer' : 'Créer'}</button>
+              </div>
             </div>
           </div>
-        </div>
-      `;
+        </div>`;
     }
 
-    if (dlg.type === 'new-note') {
+    if (d.type === 'manage-periods') {
       return `
-        <div class="crs-viewer-bg" id="crs-dlg-bg">
-          <div class="crs-modal-sm" style="width:min(600px,95vw);">
-            <h3 style="margin:0 0 0.9rem;">Créer une fiche de cours (Markdown)</h3>
-            <div style="margin-bottom:0.7rem;">
-              <label class="crs-label">Titre de la fiche</label>
-              <input type="text" class="crs-input" id="crs-d-name" placeholder="Ex : Résumé Chapitre 3 — Inflation">
-            </div>
-            <div style="margin-bottom:0.9rem;">
-              <label class="crs-label">Contenu (titres #, gras **texte**, listes - )</label>
-              <textarea class="crs-textarea" id="crs-d-body" style="min-height:190px;font-family:ui-monospace,monospace;" placeholder="# Titre du cours
+        <div class="cr-modal-bg" id="cr-m-bg">
+          <div class="cr-modal">
+            <h3 style="margin:0 0 0.35rem;">Gérer les années & semestres</h3>
+            <p class="cr-mut" style="margin:0 0 0.95rem;">Renommer une année ou un semestre met automatiquement à jour toutes les matières associées.</p>
 
-- Point important 1
-- Point important 2"></textarea>
+            <div style="padding:0.7rem 0.85rem;border-radius:11px;background:var(--cr-alt);border:1px solid var(--cr-bd);margin-bottom:1rem;">
+              <strong style="font-size:0.84rem;display:block;margin-bottom:0.5rem;">Période active par défaut (nouvelles matières)</strong>
+              <div class="cr-g2">
+                <div>
+                  <label class="cr-lbl">Année active</label>
+                  <select class="cr-sel" id="cr-def-year">${State.years.map(y => `<option value="${esc(y)}" ${y === State.currentYear ? 'selected' : ''}>${esc(y)}</option>`).join('')}</select>
+                </div>
+                <div>
+                  <label class="cr-lbl">Semestre actif</label>
+                  <select class="cr-sel" id="cr-def-sem">${State.semesters.map(s => `<option value="${esc(s)}" ${s === State.currentSemester ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+                </div>
+              </div>
             </div>
-            <div class="crs-row" style="justify-content:flex-end;">
-              <button type="button" class="crs-btn crs-btn-sm" id="crs-dlg-cancel">Annuler</button>
-              <button type="button" class="crs-btn crs-btn-primary crs-btn-sm" id="crs-dlg-submit">Enregistrer la fiche</button>
+
+            <div style="margin-bottom:1rem;">
+              <strong style="font-size:0.85rem;display:block;margin-bottom:0.5rem;">Années universitaires</strong>
+              ${State.years.map((y, idx) => {
+                const cnt = State.subjects.filter(s => s.year === y).length;
+                return `
+                  <div class="cr-mgr-row">
+                    <input type="text" class="cr-in" data-y-in="${idx}" value="${esc(y)}">
+                    <span class="cr-badge" title="Matières rattachées">${cnt}</span>
+                    <button type="button" class="cr-btn cr-btn-sm" data-y-ren="${idx}">Renommer</button>
+                    <button type="button" class="cr-btn cr-btn-err cr-btn-sm" data-y-del="${idx}" ${State.years.length <= 1 ? 'disabled' : ''}>✕</button>
+                  </div>`;
+              }).join('')}
+              <div class="cr-mgr-row" style="margin-top:0.55rem;">
+                <input type="text" class="cr-in" id="cr-add-year-in" placeholder="Ajouter une année (ex : 2027-2028, L2…)">
+                <button type="button" class="cr-btn cr-btn-ok cr-btn-sm" id="cr-add-year-btn">+ Ajouter</button>
+              </div>
+            </div>
+
+            <div style="margin-bottom:1rem;">
+              <strong style="font-size:0.85rem;display:block;margin-bottom:0.5rem;">Semestres / Périodes</strong>
+              ${State.semesters.map((s, idx) => {
+                const cnt = State.subjects.filter(x => x.semester === s).length;
+                return `
+                  <div class="cr-mgr-row">
+                    <input type="text" class="cr-in" data-s-in="${idx}" value="${esc(s)}">
+                    <span class="cr-badge" title="Matières rattachées">${cnt}</span>
+                    <button type="button" class="cr-btn cr-btn-sm" data-s-ren="${idx}">Renommer</button>
+                    <button type="button" class="cr-btn cr-btn-err cr-btn-sm" data-s-del="${idx}" ${State.semesters.length <= 1 ? 'disabled' : ''}>✕</button>
+                  </div>`;
+              }).join('')}
+              <div class="cr-mgr-row" style="margin-top:0.55rem;">
+                <input type="text" class="cr-in" id="cr-add-sem-in" placeholder="Ajouter un semestre (ex : Semestre 3, Annuel…)">
+                <button type="button" class="cr-btn cr-btn-ok cr-btn-sm" id="cr-add-sem-btn">+ Ajouter</button>
+              </div>
+            </div>
+
+            <div class="cr-row" style="justify-content:flex-end;">
+              <button type="button" class="cr-btn cr-btn-pri btn-sm" id="cr-m-cancel">Fermer</button>
             </div>
           </div>
-        </div>
-      `;
+        </div>`;
     }
 
+    if (d.type === 'new-chapter') {
+      return `
+        <div class="cr-modal-bg" id="cr-m-bg">
+          <div class="cr-modal">
+            <h3 style="margin:0 0 0.85rem;">Nouveau chapitre</h3>
+            <label class="cr-lbl">Nom du chapitre</label>
+            <input type="text" class="cr-in" id="cr-ch-name" placeholder="Ex : Chapitre 2 — Élasticités" autofocus style="margin-bottom:0.9rem;">
+            <div class="cr-row" style="justify-content:flex-end;">
+              <button type="button" class="cr-btn cr-btn-sm" id="cr-m-cancel">Annuler</button>
+              <button type="button" class="cr-btn cr-btn-pri cr-btn-sm" id="cr-ch-save">Créer</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    if (d.type === 'new-note') {
+      return `
+        <div class="cr-modal-bg" id="cr-m-bg">
+          <div class="cr-modal">
+            <h3 style="margin:0 0 0.85rem;">Nouvelle fiche Markdown</h3>
+            <label class="cr-lbl">Titre du fichier</label>
+            <input type="text" class="cr-in" id="cr-note-name" placeholder="Ex : Fiche_Chapitre1" autofocus style="margin-bottom:0.9rem;">
+            <div class="cr-row" style="justify-content:flex-end;">
+              <button type="button" class="cr-btn cr-btn-sm" id="cr-m-cancel">Annuler</button>
+              <button type="button" class="cr-btn cr-btn-pri cr-btn-sm" id="cr-note-save">Créer et éditer</button>
+            </div>
+          </div>
+        </div>`;
+    }
     return '';
   }
 
-  // --- RENDU PRINCIPAL ---
   function render() {
     if (!Host.mounted || !Host.rootEl) return;
-
-    const visibleFiles = getVisibleFiles();
-    const totalBytes = State.files.reduce((acc, f) => acc + (f.size || 0), 0);
-    const activeSub = State.subjects.find(s => s.id === UIState.activeSubjectId);
-    const activeCh = State.chapters.find(c => c.id === UIState.activeChapterId);
-
-    const scopeTitle = UIState.filterMode === 'starred' ? 'Fichiers favoris'
-      : UIState.filterMode === 'recent' ? 'Ouverts récemment'
-      : UIState.filterMode === 'unclassified' ? 'Fichiers non classés'
-      : UIState.filterMode === 'chapter' && activeCh ? `${activeSub ? activeSub.name + ' › ' : ''}${activeCh.name}`
-      : UIState.filterMode === 'subject' && activeSub ? activeSub.name
-      : 'Tous mes cours';
-
-    const starredCnt = State.files.filter(f => f.starred).length;
-    const unclassCnt = State.files.filter(f => !f.subjectId).length;
+    const visSubs = visibleSubjects();
+    const files = filteredFiles();
+    const selFile = UIState.selectedFileId ? State.files.find(f => f.id === UIState.selectedFileId) : null;
+    const activeSub = (UIState.selectedSubjectId !== 'ALL' && UIState.selectedSubjectId !== 'UNSORTED')
+      ? State.subjects.find(s => s.id === UIState.selectedSubjectId) : null;
+    const unsortedCnt = State.files.filter(f => !f.subjectId).length;
 
     let html = `
-      <div class="crs-layout">
-        <aside class="crs-tree-panel">
-          <div class="crs-between" style="margin-bottom:0.65rem;">
-            <strong style="font-size:0.92rem;">Bibliothèque</strong>
-            <button type="button" class="crs-btn crs-btn-primary crs-btn-sm" id="crs-add-sub">+ Matière</button>
+      <div class="cr-card">
+        <div class="cr-btw">
+          <div class="cr-row">
+            <select class="cr-sel" id="cr-f-year" style="width:auto;min-height:32px;font-weight:600;" title="Filtrer par année universitaire">
+              <option value="ALL" ${UIState.filterYear === 'ALL' ? 'selected' : ''}>Toutes les années</option>
+              ${State.years.map(y => `<option value="${esc(y)}" ${UIState.filterYear === y ? 'selected' : ''}>Année ${esc(y)}</option>`).join('')}
+            </select>
+            <select class="cr-sel" id="cr-f-sem" style="width:auto;min-height:32px;font-weight:600;" title="Filtrer par semestre">
+              <option value="ALL" ${UIState.filterSemester === 'ALL' ? 'selected' : ''}>Tous les semestres</option>
+              ${State.semesters.map(s => `<option value="${esc(s)}" ${UIState.filterSemester === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+            </select>
+            <button type="button" class="cr-btn cr-btn-sm" id="cr-btn-periods">⚙ Années / Semestres</button>
           </div>
-
-          <button type="button" class="crs-tree-btn ${UIState.filterMode === 'all' ? 'active' : ''}" data-scope="all">
-            <span class="crs-tree-left"><span>📚</span><span class="crs-tree-name">Tous les fichiers</span></span>
-            <span class="crs-cnt">${State.files.length}</span>
-          </button>
-          <button type="button" class="crs-tree-btn ${UIState.filterMode === 'starred' ? 'active' : ''}" data-scope="starred">
-            <span class="crs-tree-left"><span>★</span><span class="crs-tree-name">Favoris</span></span>
-            <span class="crs-cnt">${starredCnt}</span>
-          </button>
-          <button type="button" class="crs-tree-btn ${UIState.filterMode === 'recent' ? 'active' : ''}" data-scope="recent">
-            <span class="crs-tree-left"><span>🕘</span><span class="crs-tree-name">Récents</span></span>
-          </button>
-          ${unclassCnt > 0 ? `
-            <button type="button" class="crs-tree-btn ${UIState.filterMode === 'unclassified' ? 'active' : ''}" data-scope="unclassified">
-              <span class="crs-tree-left"><span>📥</span><span class="crs-tree-name">Non classés</span></span>
-              <span class="crs-cnt">${unclassCnt}</span>
-            </button>
-          ` : ''}
-
-          <div class="crs-tree-sec">
-            <span>Matières (${State.subjects.length})</span>
-            ${State.subjects.length > 0 ? `<button type="button" class="crs-icon-btn" id="crs-add-ch" title="Ajouter un chapitre" style="width:22px;height:22px;font-size:0.78rem;">+</button>` : ''}
+          <div class="cr-row">
+            <button type="button" class="cr-btn cr-btn-sm" id="cr-btn-new-sub">+ Matière</button>
+            <button type="button" class="cr-btn cr-btn-sm" id="cr-btn-new-note">+ Fiche</button>
+            <label class="cr-btn cr-btn-pri cr-btn-sm">
+              + Importer fichiers
+              <input type="file" id="cr-file-in" multiple class="cr-hide">
+            </label>
+            ${State.subjects.length === 0 && State.files.length === 0 ? `<button type="button" class="cr-btn cr-btn-sm" id="cr-btn-demo">Démo</button>` : ''}
           </div>
-
-          ${State.subjects.length === 0
-            ? `<div class="crs-muted" style="padding:0.4rem 0.5rem;font-size:0.78rem;">Crée une matière pour ranger tes PDF, diapos et Word par UE.</div>`
-            : State.subjects.map(sub => {
-                const subFiles = State.files.filter(f => f.subjectId === sub.id).length;
-                const chaps = State.chapters.filter(c => c.subjectId === sub.id);
-                const isSubActive = UIState.filterMode === 'subject' && UIState.activeSubjectId === sub.id;
-                return `
-                  <div>
-                    <div style="display:flex;align-items:center;gap:2px;">
-                      <button type="button" class="crs-tree-btn ${isSubActive ? 'active' : ''}" data-sub-id="${esc(sub.id)}">
-                        <span class="crs-tree-left">
-                          <span class="crs-dot" style="background:${esc(sub.color)};"></span>
-                          <span class="crs-tree-name">${esc(sub.name)}</span>
-                        </span>
-                        <span class="crs-cnt">${subFiles}</span>
-                      </button>
-                      <button type="button" class="crs-icon-btn" data-del-sub="${esc(sub.id)}" title="Supprimer la matière" style="width:24px;height:24px;font-size:0.72rem;opacity:0.65;">✕</button>
-                    </div>
-                    ${chaps.length > 0 ? `
-                      <div class="crs-chap-list">
-                        ${chaps.map(ch => {
-                          const chCnt = State.files.filter(f => f.chapterId === ch.id).length;
-                          const isChActive = UIState.filterMode === 'chapter' && UIState.activeChapterId === ch.id;
-                          return `
-                            <button type="button" class="crs-tree-btn crs-chap-btn ${isChActive ? 'active' : ''}" data-ch-id="${esc(ch.id)}" data-parent-sub="${esc(sub.id)}">
-                              <span class="crs-tree-left"><span class="crs-tree-name">${esc(ch.name)}</span></span>
-                              <span class="crs-cnt">${chCnt}</span>
-                            </button>
-                          `;
-                        }).join('')}
-                      </div>
-                    ` : ''}
-                  </div>
-                `;
-              }).join('')}
-
-          <div class="crs-storage-box">
-            <div class="crs-between">
-              <span>Stockage local</span>
-              <strong>${fmtSize(totalBytes)}</strong>
-            </div>
-            <div class="crs-bar-track"><div class="crs-bar-fill" style="width:${Math.min(100, Math.max(4, (totalBytes / (500 * 1024 * 1024)) * 100))}%;"></div></div>
-            <div style="margin-top:0.35rem;font-size:0.72rem;">IndexedDB hors ligne • Tous formats</div>
-          </div>
-        </aside>
-
-        <div>
-          <div class="crs-dropzone" id="crs-dz">
-            <div>
-              <div style="font-weight:800;font-size:0.96rem;margin-bottom:0.2rem;">
-                Dépose tes cours ici — PDF, Diapos (.pptx), Word (.docx), Excel, TXT, Audio, Images…
-              </div>
-              <div class="crs-muted">
-                Destination actuelle : <strong>${esc(scopeTitle)}</strong> • Glisse-dépose un ou plusieurs fichiers à la fois.
-              </div>
-            </div>
-            <div class="crs-row">
-              <label class="crs-btn crs-btn-primary">
-                + Importer des fichiers
-                <input type="file" id="crs-file-in" multiple class="crs-hidden">
-              </label>
-              <button type="button" class="crs-btn" id="crs-new-note">✎ Nouvelle fiche</button>
-              ${State.files.length === 0 ? `<button type="button" class="crs-btn crs-btn-sm" id="crs-demo">Démo</button>` : ''}
-            </div>
-          </div>
-
-          <div class="crs-card" style="padding:0.9rem 1rem;">
-            <div class="crs-between">
-              <div>
-                <h2 style="margin:0;font-size:1.05rem;">${esc(scopeTitle)}</h2>
-                <div class="crs-muted">${visibleFiles.length} document${visibleFiles.length > 1 ? 's' : ''} affiché${visibleFiles.length > 1 ? 's' : ''}</div>
-              </div>
-              <div class="crs-row">
-                <input type="text" class="crs-input" id="crs-search" placeholder="Rechercher fichier, tag, note…" value="${esc(UIState.search)}" style="width:220px;">
-                <select class="crs-select" id="crs-sort" style="width:auto;">
-                  <option value="recent" ${UIState.sortBy === 'recent' ? 'selected' : ''}>Plus récents</option>
-                  <option value="name" ${UIState.sortBy === 'name' ? 'selected' : ''}>Nom (A–Z)</option>
-                  <option value="size" ${UIState.sortBy === 'size' ? 'selected' : ''}>Taille</option>
-                </select>
-                <button type="button" class="crs-btn crs-btn-sm" id="crs-toggle-view" title="Changer d'affichage">
-                  ${UIState.viewMode === 'grid' ? '☰ Liste' : '⊞ Grille'}
-                </button>
-              </div>
-            </div>
-
-            <div class="crs-chips">
-              <button type="button" class="crs-chip ${UIState.categoryFilter === 'all' ? 'active' : ''}" data-cat="all">Tous</button>
-              ${Object.entries(CATEGORY_META).map(([k, m]) => `
-                <button type="button" class="crs-chip ${UIState.categoryFilter === k ? 'active' : ''}" data-cat="${k}">${m.label}</button>
-              `).join('')}
-            </div>
-          </div>
-
-          ${visibleFiles.length === 0 ? `
-            <div class="crs-card" style="text-align:center;padding:2.6rem 1.2rem;">
-              <div style="font-size:2rem;margin-bottom:0.5rem;">📂</div>
-              <div style="font-weight:700;font-size:1rem;margin-bottom:0.35rem;">Aucun document dans cette vue</div>
-              <p class="crs-muted" style="margin:0 0 1rem;">Glisse tes PDF, PowerPoint, Word, photos de tableau ou enregistrements dans la zone au-dessus.</p>
-              ${State.files.length === 0 ? `<button type="button" class="crs-btn crs-btn-primary crs-btn-sm" id="crs-demo-empty">Charger des cours de démonstration</button>` : ''}
-            </div>
-          ` : UIState.viewMode === 'grid' ? `
-            <div class="crs-grid">
-              ${visibleFiles.map(f => {
-                const cat = CATEGORY_META[f.category] || CATEGORY_META.other;
-                const sub = State.subjects.find(s => s.id === f.subjectId);
-                return `
-                  <div class="crs-file-card" data-open-file="${esc(f.id)}">
-                    <div class="crs-between">
-                      <span class="crs-ext-badge" style="color:${cat.color};background:${cat.bg};border-color:${cat.color}44;">.${esc(f.ext || cat.badge)}</span>
-                      <div class="crs-row" style="gap:0.25rem;">
-                        <button type="button" class="crs-icon-btn ${f.starred ? 'starred' : ''}" data-star-file="${esc(f.id)}" title="Favori">${f.starred ? '★' : '☆'}</button>
-                        <button type="button" class="crs-icon-btn" data-dl-file="${esc(f.id)}" title="Télécharger">⬇</button>
-                        <button type="button" class="crs-icon-btn" data-del-file="${esc(f.id)}" title="Supprimer">✕</button>
-                      </div>
-                    </div>
-                    <div class="crs-file-title" title="${esc(f.name)}">${esc(f.name)}</div>
-                    <div class="crs-file-meta">
-                      ${sub ? `<span style="display:inline-flex;align-items:center;gap:4px;"><span class="crs-dot" style="background:${esc(sub.color)};width:7px;height:7px;"></span>${esc(sub.name)}</span>` : `<span>Non classé</span>`}
-                      <span>• ${fmtSize(f.size)}</span>
-                    </div>
-                    ${(f.tags && f.tags.length > 0) || f.notes ? `
-                      <div class="crs-row" style="gap:0.3rem;margin-top:auto;padding-top:0.2rem;">
-                        ${(f.tags || []).slice(0, 3).map(t => `<span class="crs-tag">#${esc(t)}</span>`).join('')}
-                        ${f.notes ? `<span class="crs-muted" style="font-size:0.72rem;margin-left:auto;" title="Contient des notes">📝</span>` : ''}
-                      </div>
-                    ` : ''}
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          ` : `
-            <div>
-              ${visibleFiles.map(f => {
-                const cat = CATEGORY_META[f.category] || CATEGORY_META.other;
-                const sub = State.subjects.find(s => s.id === f.subjectId);
-                return `
-                  <div class="crs-list-row" data-open-file="${esc(f.id)}">
-                    <div class="crs-row" style="flex:1;min-width:220px;">
-                      <span class="crs-ext-badge" style="color:${cat.color};background:${cat.bg};border-color:${cat.color}44;">.${esc(f.ext || cat.badge)}</span>
-                      <div style="min-width:0;">
-                        <div style="font-weight:700;font-size:0.89rem;color:#fff;">${esc(f.name)}</div>
-                        <div class="crs-muted" style="font-size:0.75rem;">
-                          ${sub ? esc(sub.name) : 'Non classé'} • ${fmtSize(f.size)} • ${fmtDate(f.addedAt)}
-                        </div>
-                      </div>
-                    </div>
-                    <div class="crs-row" style="gap:0.3rem;">
-                      <button type="button" class="crs-icon-btn ${f.starred ? 'starred' : ''}" data-star-file="${esc(f.id)}">${f.starred ? '★' : '☆'}</button>
-                      <button type="button" class="crs-icon-btn" data-dl-file="${esc(f.id)}">⬇</button>
-                      <button type="button" class="crs-icon-btn" data-del-file="${esc(f.id)}">✕</button>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          `}
         </div>
       </div>
-      ${renderViewer()}
+
+      <div class="cr-layout">
+        <aside class="cr-side">
+          <div class="cr-nav-item ${UIState.selectedSubjectId === 'ALL' && !UIState.onlyStarred ? 'active' : ''}" data-sel-sub="ALL">
+            <span>📁 Tous les cours</span>
+            <span class="cr-badge">${State.files.length}</span>
+          </div>
+          <div class="cr-nav-item ${UIState.onlyStarred ? 'active' : ''}" id="cr-f-star">
+            <span>★ Favoris</span>
+            <span class="cr-badge">${State.files.filter(f => f.starred).length}</span>
+          </div>
+          ${unsortedCnt > 0 ? `
+            <div class="cr-nav-item ${UIState.selectedSubjectId === 'UNSORTED' ? 'active' : ''}" data-sel-sub="UNSORTED">
+              <span>📥 Non classés</span>
+              <span class="cr-badge">${unsortedCnt}</span>
+            </div>` : ''}
+
+          <div class="cr-btw" style="margin:0.85rem 0 0.35rem;padding:0 0.25rem;">
+            <span class="cr-mut" style="font-size:0.7rem;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;">Matières (${visSubs.length})</span>
+            <span class="cr-mut" style="font-size:0.69rem;">${esc(UIState.filterYear === 'ALL' ? State.currentYear : UIState.filterYear)}</span>
+          </div>
+
+          ${visSubs.length === 0 ? `<div class="cr-mut" style="padding:0.5rem 0.3rem;font-size:0.78rem;">Aucune matière pour cette année / ce semestre.</div>` : ''}
+          ${visSubs.map(s => {
+            const cnt = State.files.filter(f => f.subjectId === s.id).length;
+            const chs = State.chapters.filter(c => c.subjectId === s.id);
+            const isSel = UIState.selectedSubjectId === s.id;
+            return `
+              <div class="cr-nav-item ${isSel && UIState.selectedChapterId === 'ALL' ? 'active' : ''}" data-sel-sub="${esc(s.id)}">
+                <div style="display:flex;align-items:center;gap:0.48rem;min-width:0;flex:1;">
+                  <span class="cr-dot" style="background:${esc(s.color)};"></span>
+                  <div style="min-width:0;">
+                    <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(s.name)}</div>
+                    <span class="cr-sub-meta">${esc(s.year)} • ${esc(shortSem(s.semester))}</span>
+                  </div>
+                </div>
+                <div class="cr-sub-acts">
+                  <span class="cr-badge" style="padding:0.08rem 0.38rem;">${cnt}</span>
+                  <button type="button" class="cr-icon-btn" data-edit-sub="${esc(s.id)}" title="Modifier nom, année ou semestre">✎</button>
+                  <button type="button" class="cr-icon-btn" data-add-ch="${esc(s.id)}" title="Ajouter un chapitre">+</button>
+                </div>
+              </div>
+              ${isSel || chs.length > 0 ? `
+                <div class="cr-ch-list ${chs.length === 0 ? 'cr-hide' : ''}">
+                  ${chs.map(c => `
+                    <div class="cr-ch-item ${UIState.selectedChapterId === c.id ? 'active' : ''}" data-sel-ch="${esc(c.id)}" data-ch-sub="${esc(s.id)}">
+                      <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">› ${esc(c.name)}</span>
+                      <button type="button" class="cr-icon-btn" data-del-ch="${esc(c.id)}" title="Supprimer chapitre">✕</button>
+                    </div>`).join('')}
+                </div>` : ''}
+            `;
+          }).join('')}
+        </aside>
+
+        <section class="cr-main">
+          ${selFile ? renderViewer(selFile) : `
+            ${activeSub ? `
+              <div class="cr-btw" style="margin-bottom:0.8rem;padding-bottom:0.7rem;border-bottom:1px solid var(--cr-bd);">
+                <div class="cr-row">
+                  <span class="cr-dot" style="background:${esc(activeSub.color)};width:12px;height:12px;"></span>
+                  <strong style="font-size:1.05rem;">${esc(activeSub.name)}</strong>
+                  <span class="cr-badge cr-b-info" data-edit-sub="${esc(activeSub.id)}" title="Cliquer pour changer l'année">${esc(activeSub.year)} ✎</span>
+                  <span class="cr-badge cr-b-info" data-edit-sub="${esc(activeSub.id)}" title="Cliquer pour changer le semestre">${esc(activeSub.semester)} ✎</span>
+                </div>
+                <div class="cr-row">
+                  <button type="button" class="cr-btn cr-btn-sm" data-add-ch="${esc(activeSub.id)}">+ Chapitre</button>
+                  <button type="button" class="cr-btn cr-btn-sm" data-edit-sub="${esc(activeSub.id)}">✎ Modifier matière / période</button>
+                </div>
+              </div>
+            ` : ''}
+
+            <div class="cr-btw" style="margin-bottom:0.75rem;">
+              <input type="text" class="cr-in" id="cr-search" value="${esc(UIState.search)}" placeholder="Rechercher un fichier, un tag ou une note…" style="max-width:360px;">
+              <span class="cr-mut">${files.length} document${files.length > 1 ? 's' : ''}</span>
+            </div>
+
+            <div class="cr-drop" id="cr-dz">
+              <div style="font-weight:700;font-size:0.88rem;margin-bottom:0.2rem;">Glisse-dépose n'importe quel fichier ici</div>
+              <div class="cr-mut">PDF, PowerPoint (.pptx/.odp), Word (.docx/.odt), Excel (.xlsx/.csv), Markdown/Code, Images, Audio, Vidéo, ZIP…</div>
+            </div>
+
+            ${files.length === 0 ? `
+              <div style="text-align:center;padding:2rem 1rem;" class="cr-mut">
+                Aucun document dans cette sélection. Importe un fichier ou clique sur <strong>Démo</strong>.
+              </div>
+            ` : `
+              <div class="cr-files">
+                ${files.map(f => {
+                  const s = State.subjects.find(x => x.id === f.subjectId);
+                  return `
+                    <div class="cr-file" data-open-f="${esc(f.id)}">
+                      <div class="cr-btw">
+                        <span class="cr-ext">${esc(f.ext || 'doc')}</span>
+                        <span class="cr-mut" style="font-size:0.72rem;">${f.starred ? '★ ' : ''}${fmtSize(f.size)}</span>
+                      </div>
+                      <div class="cr-file-name">${esc(f.name)}</div>
+                      <div class="cr-row" style="gap:0.3rem;margin-top:auto;">
+                        ${s ? `<span class="cr-badge" style="border-color:${esc(s.color)}55;color:${esc(s.color)};">${esc(s.name)}</span><span class="cr-badge">${esc(s.year)} • ${esc(shortSem(s.semester))}</span>` : `<span class="cr-badge">Non classé</span>`}
+                      </div>
+                    </div>`;
+                }).join('')}
+              </div>
+            `}
+          `}
+        </section>
+      </div>
       ${renderDialog()}
-      ${UIState.toastMsg ? `<div class="crs-toast">${esc(UIState.toastMsg)}</div>` : ''}
+      ${UIState.localToast ? `<div id="cr-local-toast" class="cr-toast-in">${esc(UIState.localToast)}</div>` : ''}
     `;
 
     Host.rootEl.innerHTML = html;
-    bindEvents();
+    bindEvents(selFile);
   }
 
-  function bindEvents() {
+  function bindEvents(selFile) {
     const r = Host.rootEl;
     if (!r) return;
 
-    // Navigation arborescence
-    r.querySelectorAll('[data-scope]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        UIState.filterMode = btn.dataset.scope;
-        UIState.activeSubjectId = null;
-        UIState.activeChapterId = null;
+    // Filtres Année / Semestre
+    r.querySelector('#cr-f-year')?.addEventListener('change', (e) => {
+      UIState.filterYear = e.target.value;
+      if (e.target.value !== 'ALL') { State.currentYear = e.target.value; Storage.saveMeta(); }
+      if (UIState.selectedSubjectId !== 'ALL' && UIState.selectedSubjectId !== 'UNSORTED') {
+        const s = State.subjects.find(x => x.id === UIState.selectedSubjectId);
+        if (s && UIState.filterYear !== 'ALL' && s.year !== UIState.filterYear) {
+          UIState.selectedSubjectId = 'ALL'; UIState.selectedChapterId = 'ALL';
+        }
+      }
+      UIState.selectedFileId = null;
+      render();
+    });
+
+    r.querySelector('#cr-f-sem')?.addEventListener('change', (e) => {
+      UIState.filterSemester = e.target.value;
+      if (e.target.value !== 'ALL') { State.currentSemester = e.target.value; Storage.saveMeta(); }
+      if (UIState.selectedSubjectId !== 'ALL' && UIState.selectedSubjectId !== 'UNSORTED') {
+        const s = State.subjects.find(x => x.id === UIState.selectedSubjectId);
+        if (s && UIState.filterSemester !== 'ALL' && s.semester !== UIState.filterSemester) {
+          UIState.selectedSubjectId = 'ALL'; UIState.selectedChapterId = 'ALL';
+        }
+      }
+      UIState.selectedFileId = null;
+      render();
+    });
+
+    r.querySelector('#cr-btn-periods')?.addEventListener('click', () => { UIState.dialog = { type: 'manage-periods' }; render(); });
+    r.querySelector('#cr-btn-new-sub')?.addEventListener('click', () => {
+      UIState.dialog = {
+        type: 'new-subject',
+        year: UIState.filterYear !== 'ALL' ? UIState.filterYear : State.currentYear,
+        semester: UIState.filterSemester !== 'ALL' ? UIState.filterSemester : State.currentSemester,
+        color: COLORS[State.subjects.length % COLORS.length]
+      };
+      render();
+    });
+    r.querySelector('#cr-btn-new-note')?.addEventListener('click', () => { UIState.dialog = { type: 'new-note' }; render(); });
+    r.querySelector('#cr-btn-demo')?.addEventListener('click', loadDemo);
+    r.querySelector('#cr-file-in')?.addEventListener('change', (e) => importFileList(e.target.files));
+
+    // Sidebar
+    r.querySelector('#cr-f-star')?.addEventListener('click', () => { UIState.onlyStarred = !UIState.onlyStarred; UIState.selectedFileId = null; render(); });
+    r.querySelectorAll('[data-sel-sub]').forEach(el => {
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        UIState.selectedSubjectId = el.dataset.selSub;
+        UIState.selectedChapterId = 'ALL';
+        UIState.onlyStarred = false;
+        UIState.selectedFileId = null;
         render();
       });
     });
-
-    r.querySelectorAll('[data-sub-id]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        UIState.filterMode = 'subject';
-        UIState.activeSubjectId = btn.dataset.subId;
-        UIState.activeChapterId = null;
+    r.querySelectorAll('[data-edit-sub]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const s = State.subjects.find(x => x.id === btn.dataset.editSub);
+        if (!s) return;
+        UIState.dialog = { type: 'edit-subject', id: s.id, name: s.name, year: s.year, semester: s.semester, color: s.color };
         render();
       });
     });
-
-    r.querySelectorAll('[data-ch-id]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        UIState.filterMode = 'chapter';
-        UIState.activeSubjectId = btn.dataset.parentSub;
-        UIState.activeChapterId = btn.dataset.chId;
+    r.querySelectorAll('[data-add-ch]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        UIState.dialog = { type: 'new-chapter', subjectId: btn.dataset.addCh };
         render();
       });
     });
-
-    r.querySelectorAll('[data-del-sub]').forEach(btn => {
+    r.querySelectorAll('[data-sel-ch]').forEach(el => {
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        UIState.selectedSubjectId = el.dataset.chSub;
+        UIState.selectedChapterId = el.dataset.selCh;
+        UIState.selectedFileId = null;
+        render();
+      });
+    });
+    r.querySelectorAll('[data-del-ch]').forEach(btn => {
       btn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        const id = btn.dataset.delSub;
-        const sub = State.subjects.find(s => s.id === id);
-        if (!sub || !confirm(`Supprimer la matière « ${sub.name} » ? (Les fichiers seront déplacés dans « Non classés ».)`)) return;
-        State.subjects = State.subjects.filter(s => s.id !== id);
-        State.chapters = State.chapters.filter(c => c.subjectId !== id);
-        State.files.forEach(f => { if (f.subjectId === id) { f.subjectId = null; f.chapterId = null; } });
-        if (UIState.activeSubjectId === id) { UIState.filterMode = 'all'; UIState.activeSubjectId = null; UIState.activeChapterId = null; }
+        const cid = btn.dataset.delCh;
+        if (!confirm('Supprimer ce chapitre ? (Les fichiers seront déplacés à la racine de la matière.)')) return;
+        State.chapters = State.chapters.filter(c => c.id !== cid);
+        State.files.forEach(f => { if (f.chapterId === cid) f.chapterId = null; });
+        if (UIState.selectedChapterId === cid) UIState.selectedChapterId = 'ALL';
         await Storage.saveMeta();
-        Host.options.onUpdate?.(CoursesModule.getSummary());
         render();
       });
     });
 
-    // Boutons d'ajout
-    r.querySelector('#crs-add-sub')?.addEventListener('click', () => {
-      UIState.dialog = { type: 'new-subject', color: SUBJECT_COLORS[State.subjects.length % SUBJECT_COLORS.length] };
-      render();
-    });
-    r.querySelector('#crs-add-ch')?.addEventListener('click', () => {
-      UIState.dialog = { type: 'new-chapter', subjectId: UIState.activeSubjectId || State.subjects[0]?.id };
-      render();
-    });
-    r.querySelector('#crs-new-note')?.addEventListener('click', () => {
-      UIState.dialog = { type: 'new-note' };
-      render();
-    });
-    r.querySelector('#crs-demo')?.addEventListener('click', loadDemoCourses);
-    r.querySelector('#crs-demo-empty')?.addEventListener('click', loadDemoCourses);
-
-    // Import fichiers + Drag & Drop
-    r.querySelector('#crs-file-in')?.addEventListener('change', (e) => {
-      importFiles(e.target.files);
-      e.target.value = '';
-    });
-    const dz = r.querySelector('#crs-dz');
-    if (dz) {
-      dz.ondragover = (e) => { e.preventDefault(); dz.classList.add('dragover'); };
-      dz.ondragleave = () => dz.classList.remove('dragover');
-      dz.ondrop = (e) => {
-        e.preventDefault();
-        dz.classList.remove('dragover');
-        if (e.dataTransfer?.files?.length) importFiles(e.dataTransfer.files);
-      };
-    }
-
-    // Recherche, tri, vue, filtres format
-    const searchEl = r.querySelector('#crs-search');
+    // Search + Dropzone + Fichiers
+    const searchEl = r.querySelector('#cr-search');
     searchEl?.addEventListener('input', (e) => {
-      const pos = e.target.selectionStart;
+      const p = e.target.selectionStart;
       UIState.search = e.target.value;
       render();
-      const next = Host.rootEl?.querySelector('#crs-search');
-      if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+      const next = Host.rootEl?.querySelector('#cr-search');
+      if (next) { next.focus(); try { next.setSelectionRange(p, p); } catch {} }
     });
+    const dz = r.querySelector('#cr-dz');
+    if (dz) {
+      dz.ondragover = (e) => { e.preventDefault(); dz.classList.add('drag'); };
+      dz.ondragleave = () => dz.classList.remove('drag');
+      dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove('drag'); importFileList(e.dataTransfer?.files); };
+    }
+    r.querySelectorAll('[data-open-f]').forEach(el => el.addEventListener('click', () => openFile(el.dataset.openF)));
 
-    r.querySelector('#crs-sort')?.addEventListener('change', (e) => { UIState.sortBy = e.target.value; render(); });
-    r.querySelector('#crs-toggle-view')?.addEventListener('click', () => { UIState.viewMode = UIState.viewMode === 'grid' ? 'list' : 'grid'; render(); });
-    r.querySelectorAll('[data-cat]').forEach(btn => {
-      btn.addEventListener('click', () => { UIState.categoryFilter = btn.dataset.cat; render(); });
-    });
-
-    // Actions cartes fichiers
-    r.querySelectorAll('[data-open-file]').forEach(el => {
-      el.addEventListener('click', () => openFileViewer(el.dataset.openFile));
-    });
-    r.querySelectorAll('[data-star-file]').forEach(btn => {
-      btn.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        const f = State.files.find(x => x.id === btn.dataset.starFile);
-        if (f) { f.starred = !f.starred; await Storage.saveMeta(); render(); }
+    // Lecteur
+    if (selFile) {
+      r.querySelector('#cr-back')?.addEventListener('click', () => { UIState.selectedFileId = null; UIState.editMode = false; render(); });
+      r.querySelector('#cr-dl')?.addEventListener('click', () => downloadFile(selFile));
+      r.querySelector('#cr-dl-center')?.addEventListener('click', () => downloadFile(selFile));
+      r.querySelector('#cr-star')?.addEventListener('click', async () => { selFile.starred = !selFile.starred; await Storage.saveMeta(); render(); });
+      r.querySelector('#cr-del-file')?.addEventListener('click', async () => {
+        if (!confirm(`Supprimer « ${selFile.name} » ?`)) return;
+        await Storage.deleteBlob(selFile.id);
+        State.files = State.files.filter(f => f.id !== selFile.id);
+        UIState.selectedFileId = null;
+        await Storage.saveMeta();
+        render();
       });
-    });
-    r.querySelectorAll('[data-dl-file]').forEach(btn => {
-      btn.addEventListener('click', (e) => { e.stopPropagation(); downloadFile(btn.dataset.dlFile); });
-    });
-    r.querySelectorAll('[data-del-file]').forEach(btn => {
-      btn.addEventListener('click', (e) => { e.stopPropagation(); deleteFile(btn.dataset.delFile); });
-    });
+      r.querySelector('#cr-move-sub')?.addEventListener('change', async (e) => { selFile.subjectId = e.target.value || null; selFile.chapterId = null; await Storage.saveMeta(); render(); });
+      r.querySelector('#cr-move-ch')?.addEventListener('change', async (e) => { selFile.chapterId = e.target.value || null; await Storage.saveMeta(); render(); });
+      r.querySelector('#cr-tags')?.addEventListener('change', async (e) => {
+        selFile.tags = e.target.value.split(',').map(t => t.trim()).filter(Boolean);
+        await Storage.saveMeta();
+      });
+      r.querySelector('#cr-notes')?.addEventListener('input', (e) => {
+        selFile.notes = e.target.value;
+        clearTimeout(Host.notesTimer);
+        Host.notesTimer = setTimeout(() => Storage.saveMeta(), 400);
+      });
 
-    // Visionneuse
-    r.querySelector('#crs-v-close')?.addEventListener('click', closeViewer);
-    r.querySelector('#crs-viewer-bg')?.addEventListener('click', (e) => { if (e.target.id === 'crs-viewer-bg') closeViewer(); });
-    r.querySelector('#crs-v-dl')?.addEventListener('click', () => downloadFile(UIState.viewerFileId));
-    r.querySelector('#crs-stage-dl')?.addEventListener('click', () => downloadFile(UIState.viewerFileId));
-    r.querySelector('#crs-v-del')?.addEventListener('click', () => deleteFile(UIState.viewerFileId));
-    r.querySelector('#crs-v-toggle-notes')?.addEventListener('click', () => { UIState.viewerShowNotes = !UIState.viewerShowNotes; render(); });
-    r.querySelector('#crs-v-star')?.addEventListener('click', async () => {
-      const f = State.files.find(x => x.id === UIState.viewerFileId);
-      if (f) { f.starred = !f.starred; await Storage.saveMeta(); render(); }
-    });
+      // Zoom image
+      r.querySelector('#cr-z-in')?.addEventListener('click', () => { UIState.imgZoom = Math.min(300, UIState.imgZoom + 25); render(); });
+      r.querySelector('#cr-z-out')?.addEventListener('click', () => { UIState.imgZoom = Math.max(40, UIState.imgZoom - 25); render(); });
+      r.querySelector('#cr-z-rst')?.addEventListener('click', () => { UIState.imgZoom = 100; render(); });
 
-    // Zoom image
-    r.querySelector('#crs-zoom-out')?.addEventListener('click', () => { UIState.viewerImgZoom = Math.max(40, UIState.viewerImgZoom - 25); render(); });
-    r.querySelector('#crs-zoom-reset')?.addEventListener('click', () => { UIState.viewerImgZoom = 100; render(); });
-    r.querySelector('#crs-zoom-in')?.addEventListener('click', () => { UIState.viewerImgZoom = Math.min(300, UIState.viewerImgZoom + 25); render(); });
+      // Slides / XLSX
+      r.querySelector('#cr-sl-prev')?.addEventListener('click', () => { UIState.slideIdx = Math.max(0, UIState.slideIdx - 1); render(); });
+      r.querySelector('#cr-sl-next')?.addEventListener('click', () => { UIState.slideIdx++; render(); });
+      r.querySelectorAll('[data-sl]').forEach(b => b.addEventListener('click', () => { UIState.slideIdx = Number(b.dataset.sl); render(); }));
+      r.querySelectorAll('[data-sh]').forEach(b => b.addEventListener('click', () => { UIState.xlsxSheetIdx = Number(b.dataset.sh); render(); }));
 
-    // Navigation diaporama
-    r.querySelector('#crs-sl-prev')?.addEventListener('click', () => { UIState.viewerSlideIdx = Math.max(0, UIState.viewerSlideIdx - 1); render(); });
-    r.querySelector('#crs-sl-next')?.addEventListener('click', () => {
-      const max = (UIState.viewerContent?.slides?.length || 1) - 1;
-      UIState.viewerSlideIdx = Math.min(max, UIState.viewerSlideIdx + 1);
-      render();
-    });
-    r.querySelectorAll('[data-sl-idx]').forEach(btn => {
-      btn.addEventListener('click', () => { UIState.viewerSlideIdx = Number(btn.dataset.slIdx); render(); });
-    });
+      // Édition texte / Markdown
+      r.querySelector('#cr-ed-start')?.addEventListener('click', () => { UIState.editDraft = Host.previewCache.data?.text || ''; UIState.editMode = true; render(); });
+      r.querySelector('#cr-ed-cancel')?.addEventListener('click', () => { UIState.editMode = false; render(); });
+      r.querySelector('#cr-ed-ta')?.addEventListener('input', (e) => { UIState.editDraft = e.target.value; });
+      r.querySelector('#cr-ed-save')?.addEventListener('click', async () => {
+        const blob = new Blob([UIState.editDraft], { type: selFile.mime || 'text/plain;charset=utf-8' });
+        await Storage.putBlob(selFile.id, blob);
+        selFile.size = blob.size;
+        Host.previewCache = { fileId: selFile.id, size: blob.size, data: { kind: 'text', text: UIState.editDraft } };
+        UIState.editMode = false;
+        await Storage.saveMeta();
+        notify('Modifications enregistrées.', 'ok');
+        render();
+      });
+    }
 
-    // Édition texte / Markdown en direct
-    r.querySelector('#crs-edit-text')?.addEventListener('click', () => { UIState.viewerEditingText = true; render(); });
-    r.querySelector('#crs-cancel-text')?.addEventListener('click', () => { UIState.viewerEditingText = false; render(); });
-    r.querySelector('#crs-save-text')?.addEventListener('click', async () => {
-      const val = r.querySelector('#crs-text-editor')?.value ?? '';
-      const meta = State.files.find(f => f.id === UIState.viewerFileId);
-      if (!meta) return;
-      const newBlob = new Blob([val], { type: meta.mime || 'text/plain;charset=utf-8' });
-      await Storage.putBlob(meta.id, newBlob);
-      meta.size = newBlob.size;
-      await Storage.saveMeta();
-      UIState.viewerTextDraft = val;
-      UIState.viewerEditingText = false;
-      UIState.viewerContent = meta.ext === 'md' || meta.ext === 'markdown'
-        ? { kind: 'markdown', text: val, html: DocParsers.renderMarkdown(val) }
-        : { kind: 'text', text: val };
-      showToast('Modifications enregistrées.');
-    });
+    // Modales
+    r.querySelector('#cr-m-cancel')?.addEventListener('click', () => { UIState.dialog = null; render(); });
+    r.querySelector('#cr-m-bg')?.addEventListener('click', (e) => { if (e.target.id === 'cr-m-bg') { UIState.dialog = null; render(); } });
 
-    // Notes & classement dans le panneau latéral de la visionneuse
-    r.querySelector('#crs-v-notes')?.addEventListener('input', (e) => {
-      const f = State.files.find(x => x.id === UIState.viewerFileId);
-      if (f) { f.notes = e.target.value; Storage.saveMeta(); }
-    });
-    r.querySelector('#crs-v-tags')?.addEventListener('change', async (e) => {
-      const f = State.files.find(x => x.id === UIState.viewerFileId);
-      if (f) {
-        f.tags = e.target.value.split(',').map(t => t.trim()).filter(Boolean);
+    const dlg = UIState.dialog;
+    if (dlg && (dlg.type === 'new-subject' || dlg.type === 'edit-subject')) {
+      r.querySelectorAll('[data-col]').forEach(b => b.addEventListener('click', () => { dlg.color = b.dataset.col; dlg.name = r.querySelector('#cr-sub-name')?.value || dlg.name; render(); }));
+      r.querySelector('#cr-sub-year')?.addEventListener('change', (e) => {
+        r.querySelector('#cr-sub-year-new')?.classList.toggle('cr-hide', e.target.value !== '__new__');
+      });
+      r.querySelector('#cr-sub-sem')?.addEventListener('change', (e) => {
+        r.querySelector('#cr-sub-sem-new')?.classList.toggle('cr-hide', e.target.value !== '__new__');
+      });
+      r.querySelector('#cr-sub-save')?.addEventListener('click', async () => {
+        const name = (r.querySelector('#cr-sub-name')?.value || '').trim();
+        if (!name) return;
+        let year = r.querySelector('#cr-sub-year')?.value || State.currentYear;
+        if (year === '__new__') {
+          year = (r.querySelector('#cr-sub-year-new')?.value || '').trim();
+          if (!year) { notify('Indique le nom de la nouvelle année.', 'error'); return; }
+          if (!State.years.includes(year)) State.years.push(year);
+        }
+        let semester = r.querySelector('#cr-sub-sem')?.value || State.currentSemester;
+        if (semester === '__new__') {
+          semester = (r.querySelector('#cr-sub-sem-new')?.value || '').trim();
+          if (!semester) { notify('Indique le nom du nouveau semestre.', 'error'); return; }
+          if (!State.semesters.includes(semester)) State.semesters.push(semester);
+        }
+        if (dlg.type === 'edit-subject') {
+          const s = State.subjects.find(x => x.id === dlg.id);
+          if (s) { s.name = name; s.year = year; s.semester = semester; s.color = dlg.color || s.color; }
+          if (UIState.filterYear !== 'ALL' && UIState.filterYear !== year) UIState.filterYear = year;
+          if (UIState.filterSemester !== 'ALL' && UIState.filterSemester !== semester) UIState.filterSemester = semester;
+          notify(`Matière « ${name} » mise à jour (${year} • ${semester}).`, 'ok');
+        } else {
+          const s = { id: uid('sub'), name, year, semester, color: dlg.color || COLORS[0] };
+          State.subjects.push(s);
+          UIState.selectedSubjectId = s.id;
+          notify(`Matière « ${name} » ajoutée (${year} • ${semester}).`, 'ok');
+        }
+        UIState.dialog = null;
         await Storage.saveMeta();
         render();
-      }
-    });
-    r.querySelector('#crs-v-sub')?.addEventListener('change', async (e) => {
-      const f = State.files.find(x => x.id === UIState.viewerFileId);
-      if (f) {
-        f.subjectId = e.target.value || null;
-        f.chapterId = null;
+      });
+      r.querySelector('#cr-sub-del')?.addEventListener('click', async () => {
+        if (!confirm(`Supprimer la matière « ${dlg.name} » ? (Les fichiers deviendront "Non classés".)`)) return;
+        State.subjects = State.subjects.filter(s => s.id !== dlg.id);
+        State.chapters = State.chapters.filter(c => c.subjectId !== dlg.id);
+        State.files.forEach(f => { if (f.subjectId === dlg.id) { f.subjectId = null; f.chapterId = null; } });
+        if (UIState.selectedSubjectId === dlg.id) { UIState.selectedSubjectId = 'ALL'; UIState.selectedChapterId = 'ALL'; }
+        UIState.dialog = null;
         await Storage.saveMeta();
         render();
-      }
-    });
-    r.querySelector('#crs-v-ch')?.addEventListener('change', async (e) => {
-      const f = State.files.find(x => x.id === UIState.viewerFileId);
-      if (f) { f.chapterId = e.target.value || null; await Storage.saveMeta(); render(); }
-    });
+      });
+    }
 
-    // Modales secondaires
-    r.querySelector('#crs-dlg-cancel')?.addEventListener('click', () => { UIState.dialog = null; render(); });
-    r.querySelector('#crs-dlg-bg')?.addEventListener('click', (e) => { if (e.target.id === 'crs-dlg-bg') { UIState.dialog = null; render(); } });
-    r.querySelectorAll('[data-pick-col]').forEach(btn => {
-      btn.addEventListener('click', () => { if (UIState.dialog) { UIState.dialog.color = btn.dataset.pickCol; render(); } });
-    });
-    r.querySelector('#crs-dlg-submit')?.addEventListener('click', async () => {
-      const dlg = UIState.dialog;
-      if (!dlg) return;
-      const nameVal = (r.querySelector('#crs-d-name')?.value || '').trim();
-      if (!nameVal) return;
+    if (dlg && dlg.type === 'manage-periods') {
+      r.querySelector('#cr-def-year')?.addEventListener('change', async (e) => { State.currentYear = e.target.value; await Storage.saveMeta(); notify(`Année active : ${State.currentYear}`, 'ok'); });
+      r.querySelector('#cr-def-sem')?.addEventListener('change', async (e) => { State.currentSemester = e.target.value; await Storage.saveMeta(); notify(`Semestre actif : ${State.currentSemester}`, 'ok'); });
 
-      if (dlg.type === 'new-subject') {
-        const codeVal = (r.querySelector('#crs-d-code')?.value || '').trim();
-        const sub = { id: uid('sub'), name: nameVal, code: codeVal, color: dlg.color || SUBJECT_COLORS[0], createdAt: new Date().toISOString() };
-        State.subjects.push(sub);
-        UIState.filterMode = 'subject';
-        UIState.activeSubjectId = sub.id;
-        UIState.activeChapterId = null;
+      r.querySelector('#cr-add-year-btn')?.addEventListener('click', async () => {
+        const val = (r.querySelector('#cr-add-year-in')?.value || '').trim();
+        if (!val || State.years.includes(val)) return;
+        State.years.push(val);
+        await Storage.saveMeta();
+        notify(`Année « ${val} » ajoutée.`, 'ok');
+        render();
+      });
+      r.querySelectorAll('[data-y-ren]').forEach(btn => btn.addEventListener('click', async () => {
+        const idx = Number(btn.dataset.yRen);
+        const oldVal = State.years[idx];
+        const newVal = (r.querySelector(`[data-y-in="${idx}"]`)?.value || '').trim();
+        if (!newVal || newVal === oldVal) return;
+        if (State.years.includes(newVal)) { notify('Cette année existe déjà.', 'error'); return; }
+        State.years[idx] = newVal;
+        State.subjects.forEach(s => { if (s.year === oldVal) s.year = newVal; });
+        if (State.currentYear === oldVal) State.currentYear = newVal;
+        if (UIState.filterYear === oldVal) UIState.filterYear = newVal;
+        await Storage.saveMeta();
+        notify(`Année renommée : ${oldVal} → ${newVal}`, 'ok');
+        render();
+      }));
+      r.querySelectorAll('[data-y-del]').forEach(btn => btn.addEventListener('click', async () => {
+        if (State.years.length <= 1) return;
+        const idx = Number(btn.dataset.yDel);
+        const target = State.years[idx];
+        const fallback = State.years.find((_, i) => i !== idx);
+        const cnt = State.subjects.filter(s => s.year === target).length;
+        if (!confirm(`Supprimer l'année « ${target} » ?${cnt ? ` Ses ${cnt} matière(s) seront déplacées vers « ${fallback} ».` : ''}`)) return;
+        State.subjects.forEach(s => { if (s.year === target) s.year = fallback; });
+        State.years.splice(idx, 1);
+        if (State.currentYear === target) State.currentYear = fallback;
+        if (UIState.filterYear === target) UIState.filterYear = 'ALL';
+        await Storage.saveMeta();
+        render();
+      }));
+
+      r.querySelector('#cr-add-sem-btn')?.addEventListener('click', async () => {
+        const val = (r.querySelector('#cr-add-sem-in')?.value || '').trim();
+        if (!val || State.semesters.includes(val)) return;
+        State.semesters.push(val);
+        await Storage.saveMeta();
+        notify(`Semestre « ${val} » ajouté.`, 'ok');
+        render();
+      });
+      r.querySelectorAll('[data-s-ren]').forEach(btn => btn.addEventListener('click', async () => {
+        const idx = Number(btn.dataset.sRen);
+        const oldVal = State.semesters[idx];
+        const newVal = (r.querySelector(`[data-s-in="${idx}"]`)?.value || '').trim();
+        if (!newVal || newVal === oldVal) return;
+        if (State.semesters.includes(newVal)) { notify('Ce semestre existe déjà.', 'error'); return; }
+        State.semesters[idx] = newVal;
+        State.subjects.forEach(s => { if (s.semester === oldVal) s.semester = newVal; });
+        if (State.currentSemester === oldVal) State.currentSemester = newVal;
+        if (UIState.filterSemester === oldVal) UIState.filterSemester = newVal;
+        await Storage.saveMeta();
+        notify(`Semestre renommé : ${oldVal} → ${newVal}`, 'ok');
+        render();
+      }));
+      r.querySelectorAll('[data-s-del]').forEach(btn => btn.addEventListener('click', async () => {
+        if (State.semesters.length <= 1) return;
+        const idx = Number(btn.dataset.sDel);
+        const target = State.semesters[idx];
+        const fallback = State.semesters.find((_, i) => i !== idx);
+        const cnt = State.subjects.filter(s => s.semester === target).length;
+        if (!confirm(`Supprimer le semestre « ${target} » ?${cnt ? ` Ses ${cnt} matière(s) seront déplacées vers « ${fallback} ».` : ''}`)) return;
+        State.subjects.forEach(s => { if (s.semester === target) s.semester = fallback; });
+        State.semesters.splice(idx, 1);
+        if (State.currentSemester === target) State.currentSemester = fallback;
+        if (UIState.filterSemester === target) UIState.filterSemester = 'ALL';
+        await Storage.saveMeta();
+        render();
+      }));
+    }
+
+    if (dlg && dlg.type === 'new-chapter') {
+      r.querySelector('#cr-ch-save')?.addEventListener('click', async () => {
+        const name = (r.querySelector('#cr-ch-name')?.value || '').trim();
+        if (!name) return;
+        State.chapters.push({ id: uid('ch'), subjectId: dlg.subjectId, name });
         UIState.dialog = null;
         await Storage.saveMeta();
-        Host.options.onUpdate?.(CoursesModule.getSummary());
-        showToast(`Matière « ${sub.name} » créée.`);
-      } else if (dlg.type === 'new-chapter') {
-        const subId = r.querySelector('#crs-d-sub')?.value || dlg.subjectId;
-        const ch = { id: uid('ch'), subjectId: subId, name: nameVal, createdAt: new Date().toISOString() };
-        State.chapters.push(ch);
-        UIState.filterMode = 'chapter';
-        UIState.activeSubjectId = subId;
-        UIState.activeChapterId = ch.id;
+        render();
+      });
+    }
+
+    if (dlg && dlg.type === 'new-note') {
+      r.querySelector('#cr-note-save')?.addEventListener('click', async () => {
+        let name = (r.querySelector('#cr-note-name')?.value || '').trim() || 'Nouvelle_fiche';
+        if (!name.toLowerCase().endsWith('.md')) name += '.md';
+        const id = uid('f');
+        const initTxt = `# ${name.replace(/\.md$/i, '').replace(/_/g, ' ')}\n\n`;
+        const blob = new Blob([initTxt], { type: 'text/markdown;charset=utf-8' });
+        await Storage.putBlob(id, blob);
+        const subId = (UIState.selectedSubjectId !== 'ALL' && UIState.selectedSubjectId !== 'UNSORTED') ? UIState.selectedSubjectId : null;
+        const chId = UIState.selectedChapterId !== 'ALL' ? UIState.selectedChapterId : null;
+        State.files.unshift({ id, subjectId: subId, chapterId: chId, name, ext: 'md', mime: 'text/markdown', size: blob.size, category: 'text', tags: ['fiche'], notes: '', starred: false, addedAt: new Date().toISOString(), lastOpenedAt: null });
         UIState.dialog = null;
         await Storage.saveMeta();
-        showToast(`Chapitre « ${ch.name} » créé.`);
-      } else if (dlg.type === 'new-note') {
-        const body = r.querySelector('#crs-d-body')?.value || '';
-        UIState.dialog = null;
-        await createTextNote(nameVal, body, UIState.activeSubjectId, UIState.activeChapterId);
-      }
-    });
+        await openFile(id);
+        UIState.editDraft = initTxt;
+        UIState.editMode = true;
+        render();
+      });
+    }
   }
 
   function onKeyDown(e) {
-    if (e.key === 'Escape') {
-      if (UIState.dialog) { UIState.dialog = null; render(); }
-      else if (UIState.viewerFileId) closeViewer();
-    } else if (UIState.viewerContent?.kind === 'slides' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
-      if (e.key === 'ArrowLeft' && UIState.viewerSlideIdx > 0) { UIState.viewerSlideIdx--; render(); }
-      else if (e.key === 'ArrowRight' && UIState.viewerSlideIdx < UIState.viewerContent.slides.length - 1) { UIState.viewerSlideIdx++; render(); }
+    if (e.key === 'Escape' && UIState.dialog) { UIState.dialog = null; render(); return; }
+    if (UIState.selectedFileId && Host.previewCache.data?.kind === 'slides' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+      if (e.key === 'ArrowRight') { UIState.slideIdx = Math.min(Host.previewCache.data.deck.length - 1, UIState.slideIdx + 1); render(); }
+      if (e.key === 'ArrowLeft') { UIState.slideIdx = Math.max(0, UIState.slideIdx - 1); render(); }
     }
   }
 
   const CoursesModule = {
     async initSilent() {
-      if (!Host.initialized) {
-        await Storage.init();
-        Host.initialized = true;
-      }
+      if (!Host.initialized) { await Storage.init(); Host.initialized = true; }
       return this.getSummary();
     },
 
@@ -1843,43 +1501,44 @@
       injectStyles();
       Host.options = { ...Host.options, ...options };
       Host.container = container;
-      if (!Host.initialized) {
-        await Storage.init();
-        Host.initialized = true;
-      }
+      if (!Host.initialized) { await Storage.init(); Host.initialized = true; }
       container.innerHTML = '';
       const wrap = document.createElement('div');
-      wrap.className = 'crs-mod';
+      wrap.className = 'cr-mod';
       container.appendChild(wrap);
       Host.rootEl = wrap;
       Host.mounted = true;
-
       window.addEventListener('keydown', onKeyDown);
       render();
       return this;
     },
 
     unmount() {
-      revokeActiveUrl();
       window.removeEventListener('keydown', onKeyDown);
+      clearTimeout(Host.notesTimer);
+      if (Host.objectUrl) { URL.revokeObjectURL(Host.objectUrl); Host.objectUrl = null; }
       if (Host.container) Host.container.innerHTML = '';
       Host.rootEl = null;
       Host.mounted = false;
     },
 
     getSummary() {
-      const totalBytes = State.files.reduce((acc, f) => acc + (f.size || 0), 0);
+      const bytes = State.files.reduce((sum, f) => sum + (Number(f.size) || 0), 0);
       return {
-        subjectsCount: State.subjects.length,
-        chaptersCount: State.chapters.length,
         filesCount: State.files.length,
-        totalSizeLabel: fmtSize(totalBytes)
+        subjectsCount: State.subjects.length,
+        totalSizeLabel: fmtSize(bytes),
+        currentYear: State.currentYear,
+        currentSemester: State.currentSemester
       };
     },
 
-    // Prêt pour la future synchronisation Supabase centrale (métadonnées + notes)
     getPayload() {
       return {
+        years: State.years,
+        semesters: State.semesters,
+        currentYear: State.currentYear,
+        currentSemester: State.currentSemester,
         subjects: State.subjects,
         chapters: State.chapters,
         files: State.files
@@ -1890,19 +1549,28 @@
       if (!data) return;
       if (!Host.initialized) { await Storage.init(); Host.initialized = true; }
       if (!merge) {
+        if (Array.isArray(data.years)) State.years = data.years;
+        if (Array.isArray(data.semesters)) State.semesters = data.semesters;
+        if (data.currentYear) State.currentYear = data.currentYear;
+        if (data.currentSemester) State.currentSemester = data.currentSemester;
         State.subjects = Array.isArray(data.subjects) ? data.subjects : [];
         State.chapters = Array.isArray(data.chapters) ? data.chapters : [];
         State.files = Array.isArray(data.files) ? data.files : [];
       } else {
         const mergeById = (cur, inc) => {
           const map = new Map(cur.map(x => [x.id, x]));
-          for (const item of (inc || [])) map.set(item.id, { ...(map.get(item.id) || {}), ...item });
+          for (const it of (inc || [])) map.set(it.id, { ...(map.get(it.id) || {}), ...it });
           return Array.from(map.values());
         };
+        if (Array.isArray(data.years)) State.years = Array.from(new Set([...State.years, ...data.years]));
+        if (Array.isArray(data.semesters)) State.semesters = Array.from(new Set([...State.semesters, ...data.semesters]));
+        if (data.currentYear) State.currentYear = data.currentYear;
+        if (data.currentSemester) State.currentSemester = data.currentSemester;
         State.subjects = mergeById(State.subjects, data.subjects);
         State.chapters = mergeById(State.chapters, data.chapters);
         State.files = mergeById(State.files, data.files);
       }
+      normalizeState();
       await Storage.saveMeta();
       if (Host.mounted) render();
     }
